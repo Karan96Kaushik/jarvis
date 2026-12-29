@@ -1,9 +1,10 @@
-# JARVIS and Rustbloom
+# JARVIS, Rustbloom and Palmstead
 
-Two things to do with your hands in front of a webcam, chosen from the main menu:
+Three things to do with your hands in front of a webcam, chosen from the main menu:
 
 - **JARVIS**: a heads-up display with hand, head and eye tracking. The assistant and most panels are dummies.
 - **Rustbloom**: combine rain, scrap, spark and spore to grow a drowned city back. Uses hands only, so the face model is not loaded.
+- **Palmstead**: raise a 3D city on an empty island, over the live camera picture. Uses hands only.
 
 ```bash
 npm install
@@ -46,6 +47,27 @@ Rustbloom is an original game: 142 elements to find plus 3 hidden extras, all in
 editing them, run `npm run check` to confirm everything can still be made. Icons are drawn for this app in
 `src/rustbloom/icons.tsx`; elements not drawn yet use emoji.
 
+## Palmstead controls
+
+Build a city on an empty island, over your live camera picture. What is left to build is in [BACKLOG.md](BACKLOG.md).
+
+| Do this | To |
+| --- | --- |
+| Hold up one, two or three fingers | Choose road, homes or shops |
+| Hold up your little finger | Choose trees |
+| Pinch and drag | Draw a road or plant trees |
+| Pinch a plot and pull up | Raise a building |
+| Pinch a building and move sideways | Pick it up and carry it. Up or down changes its height |
+| Hold a fist | Clear what is under it |
+| Pinch with both hands | Move, resize and turn the city |
+| Hold up an open palm | Set the city down, while placing it |
+
+With a mouse: drag to build, right-drag to turn, scroll to zoom, `1` to `5` to choose, `Ctrl`/`Cmd`+`Z` to undo. `D` shows
+the debug panel. Buildings need a road beside them. Work and nearby trees bring people in, and more people allow taller buildings.
+
+It uses [three.js](https://threejs.org) rather than Unity: it shares the page with the hand tracking, starts quickly and
+loads only when Palmstead is chosen.
+
 ## Where things are
 
 | File | Job |
@@ -57,6 +79,9 @@ editing them, run `npm run check` to confirm everything can still be made. Icons
 | `src/tracking/gaze.ts`, `src/calibration.ts` | Gaze model and its calibration |
 | `src/rustbloom/rules.ts`, `elements.json` | Rustbloom recipes, with no screen code |
 | `src/rustbloom/table.ts` | Rustbloom play: drag, merge, double pinch, shelf. Tuning values are at the top |
+| `src/palmstead/city.ts` | Palmstead rules. `npm run check` tests them |
+| `src/palmstead/poses.ts`, `builder.ts` | Hand signs, and what each gesture does. Tuning values are at the top |
+| `src/palmstead/world.ts` | The 3D city |
 | `src/interaction.ts` | Turns pinches and gaze into drags, taps and focus |
 | `src/overlay.ts` | Everything drawn on the canvas |
 | `src/components/panels.tsx` | The panels. Add one by wrapping content in `<Panel>` |

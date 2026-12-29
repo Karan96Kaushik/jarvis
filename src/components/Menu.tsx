@@ -12,6 +12,11 @@ const GAMES: { id: Game; name: string; pitch: string; moves: [string, string][];
     moves: [['Pinch and drag', 'Move an element'], ['Drop on another', 'Combine them'], ['Double pinch', 'Duplicate it'], ['Drop on the shelf', 'Put it away']],
     other: 'mouse', otherLabel: 'Play with a mouse',
   },
+  {
+    id: 'palmstead', name: 'PALMSTEAD', pitch: 'An empty island and your bare hands. Raise a city.',
+    moves: [['One to three fingers', 'Choose what to build'], ['Pinch and drag', 'Draw a road'], ['Pinch, pull up', 'Raise a building'], ['Hold a fist', 'Clear a plot'], ['Both hands', 'Move and turn']],
+    other: 'mouse', otherLabel: 'Play with a mouse',
+  },
 ];
 
 export function Menu({ onStart }: { onStart: (game: Game, input: Input) => void }) {

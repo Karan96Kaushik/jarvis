@@ -1,4 +1,4 @@
-import { clamp, dist, mid, type Frame, type Pt } from './tracking/types';
+import { clamp, dist, mid, type Frame, type Hand, type Pt } from './tracking/types';
 
 /**
  * Lets pinches (and the mouse) operate ordinary DOM elements:
@@ -15,6 +15,10 @@ export interface Handler {
   /** `lost` means tracking dropped out, so nothing should happen as a result. */
   drop(id: string, at: Pt, lost: boolean): void;
   hover(points: Pt[]): void;
+  /** Whole hands, for games that read signs as well as pinches. Called before that frame's grabs. */
+  hands?(hands: Hand[], now: number): void;
+  /** Return true to ignore a pinch altogether, buttons included. */
+  refuse?(id: string): boolean;
 }
 let handler: Handler | null = null;
 export function setHandler(h: Handler | null) {
@@ -57,6 +61,7 @@ function rebase(el: HTMLElement) {
 }
 
 function down(id: string, at: Pt) {
+  if (handler?.refuse?.(id)) return;
   const el = document.elementFromPoint(at.x, at.y);
   const g: Grab = {
     panel: el?.closest<HTMLElement>('[data-panel]') ?? null, tap: el?.closest<HTMLElement>('[data-tap]') ?? null,
@@ -113,6 +118,7 @@ export function gaze(at: Pt | null, now: number) {
 }
 
 export function interact(frame: Pick<Frame, 'hands'>) {
+  handler?.hands?.(frame.hands, performance.now());
   for (const id of [0, 1] as const) {
     const key = `hand${id}`, hand = frame.hands.find((h) => h.id === id);
     if (!hand) up(key, false);

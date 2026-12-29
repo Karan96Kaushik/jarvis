@@ -70,7 +70,9 @@ export function drawFace(g: G, f: Face, now: number) {
   }
 }
 
-function drawHand(g: G, h: Hand, now: number) {
+function drawHand(g: G, h: Hand, now: number, bright: boolean) {
+  // A dark edge keeps the hand readable over a daytime sky.
+  if (bright) { wires(g, h.pts, HAND_LINKS, '#1c1a30', 5, .55); arc(g, h.cursor, 16, 0, 7, '#1c1a30aa', 6); }
   wires(g, h.pts, HAND_LINKS, ICE, 1.4, .75);
   g.fillStyle = BONE;
   for (const p of h.pts) g.fillRect(p.x - 2, p.y - 2, 4, 4);
@@ -88,12 +90,13 @@ function drawHand(g: G, h: Hand, now: number) {
     g.fillStyle = ACID; g.beginPath(); g.arc(c.x, c.y, 5, 0, 7); g.fill();
     corners(g, c.x - 24, c.y - 24, 48, 48, 8, ACID, 1.5);
   }
+  if (bright) return;
   g.textAlign = 'left'; g.fillStyle = BONE;
   g.fillText(`${h.id ? 'R' : 'L'} ${Math.round(c.x)},${Math.round(c.y)}`, c.x + 30, c.y + 3);
 }
 
 /** Drawn above the panels: hands, sight lines and the gaze marker. */
-export function drawFront(g: G, frame: Frame, now: number) {
+export function drawFront(g: G, frame: Frame, now: number, bright = false) {
   const f = frame.face;
   if (f) {
     for (const e of f.eyes) if (e.open > .4) {
@@ -107,5 +110,5 @@ export function drawFront(g: G, frame: Frame, now: number) {
     arc(g, f.gaze, 22, now / 700 + Math.PI, now / 700 + Math.PI + 2.2, ACID, 1.5);
     g.fillStyle = ACID; g.fillRect(x - 5, y - .5, 10, 1); g.fillRect(x - .5, y - 5, 1, 10);
   }
-  for (const h of frame.hands) drawHand(g, h, now);
+  for (const h of frame.hands) drawHand(g, h, now, bright);
 }

@@ -10,18 +10,20 @@
     "prebuild": "npm run wasm",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check": "node scripts/check-elements.mjs"
+    "check": "node scripts/check-elements.mjs && node scripts/check-city.mjs"
   },
   "dependencies": {
     "@fontsource-variable/martian-mono": "^6.0.2",
     "@fontsource/saira-extra-condensed": "^6.0.1",
     "@mediapipe/tasks-vision": "^1.5.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"

@@ -23,6 +23,7 @@ export class Engine {
   private counts = { hands: 0, face: 0, cam: 0, at: 0 };
   private rates = { hands: 0, face: 0, cam: 0 };
   private lastTel = 0;
+  private delay = 0;   // ms from picture to hand position, averaged
   private lastDraw = 0;
   private shut = false;
   private blinks = 0;
@@ -103,7 +104,7 @@ export class Engine {
         const raw = this.source.poll(now);
         if (raw) {
           this.processor.update(raw, now, this.source.size());
-          if (raw.hands) this.counts.hands++;
+          if (raw.hands) { this.counts.hands++; this.delay += (now - raw.hands.t - this.delay) * .1; }
           if (raw.face) { this.counts.face++; newFace = true; }
         }
       } catch (e) {
@@ -127,7 +128,7 @@ export class Engine {
     if (now - this.lastDraw >= DRAW_GAP) {
       this.lastDraw = now;
       const front = fit(this.stage.front);
-      if (!this.calibration) drawFront(front, this.frame, now);
+      if (!this.calibration) drawFront(front, this.frame, now, get().game === 'palmstead');
     }
     if (now - this.lastTel >= 150) this.publish(now);
   };
@@ -171,7 +172,7 @@ export class Engine {
     }
     const f = this.frame.face;
     set({ tel: {
-      ...get().tel, handRate: this.rates.hands, eyeRate: this.rates.face, camRate: this.rates.cam, light,
+      ...get().tel, handRate: this.rates.hands, handDelay: Math.round(this.delay), eyeRate: this.rates.face, camRate: this.rates.cam, light,
       hands: this.frame.hands.length, pinches: this.pinches, face: !!f, centring: this.frame.centring, blinks: this.blinks,
       ...(f && {
         yaw: f.yaw, pitch: f.pitch, roll: f.roll, eyeRight: f.eyes[0].open, eyeLeft: f.eyes[1].open,

@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
-export type Game = 'jarvis' | 'rustbloom';
-/** 'demo' is the scripted JARVIS feed; 'mouse' is Rustbloom without tracking. */
+export type Game = 'jarvis' | 'rustbloom' | 'palmstead';
+/** 'demo' is the scripted JARVIS feed; 'mouse' is the other games without tracking. */
 export type Input = 'camera' | 'demo' | 'mouse';
 export type Phase = 'boot' | 'loading' | 'running';
 export type Telemetry = {
-  handRate: number; eyeRate: number; camRate: number; light: number | null; hands: number; pinches: number; face: boolean; centring: boolean;
+  handRate: number; handDelay: number; eyeRate: number; camRate: number; light: number | null; hands: number; pinches: number; face: boolean; centring: boolean;
   yaw: number; pitch: number; roll: number; eyeRight: number; eyeLeft: number;
   gazeX: number; gazeY: number; smile: number; jaw: number; blinks: number;
 };
@@ -19,7 +19,7 @@ type State = {
 let state: State = {
   phase: 'boot', game: null, source: null, message: '', error: '', line: '', toggles: {}, dot: null,
   tel: {
-    handRate: 0, eyeRate: 0, camRate: 0, light: null, hands: 0, pinches: 0, face: false, centring: false, yaw: 0, pitch: 0, roll: 0,
+    handRate: 0, handDelay: 0, eyeRate: 0, camRate: 0, light: null, hands: 0, pinches: 0, face: false, centring: false, yaw: 0, pitch: 0, roll: 0,
     eyeRight: 0, eyeLeft: 0, gazeX: .5, gazeY: .5, smile: 0, jaw: 0, blinks: 0,
   },
 };
