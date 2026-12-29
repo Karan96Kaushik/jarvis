@@ -7,7 +7,7 @@ tried by a person with a live camera yet.
 | Milestone | State | Done | Still to do |
 | --- | --- | --- | --- |
 | 1. Camera and 3D scene | Done | Live camera behind a three.js city, permission errors, mouse fallback, camera clean-up | Rear camera on phones |
-| 2. Hand tracking | Mostly done | Two hands, 21 points each, smoothing, pinch hysteresis, hold times, debug panel | Sensitivity settings; true left and right (hands are told apart by side of the screen); swipe |
+| 2. Hand tracking | Mostly done | Two hands, 21 points each, smoothing, pinch hysteresis, hold times, current gesture on screen, debug panel | Sensitivity settings; true left and right (hands are told apart by side of the screen); swipe |
 | 3. Pinch interaction | Done | Pick up, carry, snap to the grid and set down, using buildings instead of a test cube. Red marker where there is no room | Outline on the building itself |
 | 4. Miniature city | Part done | Island, river, roads, bridges, trees, varied buildings, traffic, day and night | Generated cities from a seed, districts, industry, street furniture |
 | 5. City interaction | Mostly done | Place, move, resize and turn the city; raise, lower, carry and clear buildings; undo | Turning single buildings, building information panel |

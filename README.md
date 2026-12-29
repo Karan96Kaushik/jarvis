@@ -62,8 +62,8 @@ Build a city on an empty island, over your live camera picture. What is left to 
 | Pinch with both hands | Move, resize and turn the city |
 | Hold up an open palm | Set the city down, while placing it |
 
-With a mouse: drag to build, right-drag to turn, scroll to zoom, `1` to `5` to choose, `Ctrl`/`Cmd`+`Z` to undo. `D` shows
-the debug panel. Buildings need a road beside them. Work and nearby trees bring people in, and more people allow taller buildings.
+With a mouse: drag to build, right-drag to turn, scroll to zoom, `1` to `5` to choose, `Ctrl`/`Cmd`+`Z` to undo. `D` or the
+Debug button shows speed, hands seen and the current gesture. Buildings need a road beside them. Work and nearby trees bring people in, and more people allow taller buildings.
 
 It uses [three.js](https://threejs.org) rather than Unity: it shares the page with the hand tracking, starts quickly and
 loads only when Palmstead is chosen.

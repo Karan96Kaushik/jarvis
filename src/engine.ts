@@ -1,5 +1,5 @@
 import { Calibration } from './calibration';
-import { attachPointer, gaze, interact } from './interaction';
+import { attachPointer, gaze, interact, runFrame } from './interaction';
 import { drawFace, drawFront, fit } from './overlay';
 import { get, say, set, type Game, type Input } from './store';
 import { cameraSource } from './tracking/camera';
@@ -119,6 +119,7 @@ export class Engine {
         if (newFace) gaze(this.frame.face?.gaze ?? null, now);
       }
     }
+    runFrame(now);
     // The mesh has thousands of lines, so it is redrawn only when the face has actually changed.
     if (this.faceDirty) {
       const g = fit(this.stage.back);

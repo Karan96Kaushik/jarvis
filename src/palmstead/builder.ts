@@ -26,6 +26,8 @@ export const TOOLS: { id: Tool; name: string; sign: Exclude<Pose, null | 'palm'>
   { id: 'clear', name: 'Clear', sign: 'fist', how: 'Hold a fist' },
 ];
 
+const SIGNS: Record<Exclude<Pose, null>, string> = { one: 'one finger', two: 'two fingers', three: 'three fingers', little: 'little finger', fist: 'fist', palm: 'open palm' };
+
 export type View = { tool: Tool; stats: Stats; news: { key: number; text: string; big: boolean } | null; placing: boolean };
 type Stroke = { id: string; tool: Tool; cell: number; from: Pt; base: number; t: number; path?: number[]; seen?: number; grip?: 'undecided' | 'height' | 'carry'; home?: number; bad?: boolean };
 type Sign = { pose: Pose; since: number; used: boolean };
@@ -33,6 +35,8 @@ type Sign = { pose: Pose; since: number; used: boolean };
 /** Turns pinches, signs and the mouse into building. Buttons on screen are dealt with before anything reaches here. */
 export class Builder implements Handler {
   readonly city = new City();
+  /** Set by the screen: draws one frame. */
+  frame?: (now: number) => void;
   private world: World | null = null;
   private view: View;
   private subs = new Set<() => void>();
@@ -42,6 +46,7 @@ export class Builder implements Handler {
   private signs = new Map<string, Sign>();
   private fists = new Set<string>();
   private closed = new Set<string>();
+  private seen = new Map<string, string>();
   private pointers: Pt[] = [];
   private mouse: Pt | null = null;
   private quietUntil = 0;
@@ -206,10 +211,12 @@ export class Builder implements Handler {
   // Hand signs
   hands(hands: Hand[], now: number) {
     const ids = new Set(hands.map((h) => `hand${h.id}`));
+    this.seen.clear();
     this.closed = new Set(hands.filter(folded).map((h) => `hand${h.id}`));
     for (const id of [...this.signs.keys()]) if (!ids.has(id)) { this.signs.delete(id); this.unfist(id); }
     for (const h of hands) {
       const id = `hand${h.id}`, pose = poseOf(h);
+      this.seen.set(id, pose ? SIGNS[pose] : h.pinched && !this.closed.has(id) ? 'pinch' : 'no sign');
       let s = this.signs.get(id);
       if (!s || s.pose !== pose) {
         if (s?.pose === 'fist') this.unfist(id);
@@ -266,7 +273,8 @@ export class Builder implements Handler {
       : s.tool === 'clear' ? 'clearing' : s.grip === 'carry' ? 'carrying a building' : s.grip === 'undecided' ? 'building held'
       : s.tool === 'home' || s.tool === 'shop' ? 'setting height' : s.tool === 'road' ? 'drawing a road' : 'planting';
   }
-  signOf(id: string) { return this.signs.get(id)?.pose ?? null; }
+  /** What a hand is doing in words, or null when it is out of sight. */
+  signOf(id: string) { return this.seen.get(id) ?? null; }
 
   tick(now: number) {
     const dt = Math.min((now - (this.last || now)) / 1000, .2);

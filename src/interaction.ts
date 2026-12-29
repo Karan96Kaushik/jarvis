@@ -19,8 +19,11 @@ export interface Handler {
   hands?(hands: Hand[], now: number): void;
   /** Return true to ignore a pinch altogether, buttons included. */
   refuse?(id: string): boolean;
+  /** Called once per display frame, after the hands, so a game needs no loop of its own. */
+  frame?(now: number): void;
 }
 let handler: Handler | null = null;
+export const runFrame = (now: number) => handler?.frame?.(now);
 export function setHandler(h: Handler | null) {
   if (handler) for (const [id, g] of grabs) if (g.taken) { handler.drop(id, g.at, true); grabs.delete(id); }
   handler = h;

@@ -14,7 +14,7 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
   const { tool, stats, news, placing } = useSyncExternalStore(builder.subscribe, builder.get);
   const source = useStore((s) => s.source);
   const canvas = useRef<HTMLCanvasElement>(null), label = useRef<HTMLParagraphElement>(null);
-  const debug = useRef<HTMLPreElement>(null), view3d = useRef<World | null>(null);
+  const debug = useRef<HTMLPreElement>(null), signs = useRef<HTMLParagraphElement>(null), view3d = useRef<World | null>(null);
   const [failed, setFailed] = useState(false), [debugging, setDebugging] = useState(false), [overCamera, setOverCamera] = useState(source === 'camera');
 
   useEffect(() => {
@@ -25,9 +25,8 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
     builder.attach(world, camera); setHandler(builder);
     if (import.meta.env.DEV) Object.assign(window, { palmstead: { builder, world } });   // for testing in the console
 
-    let raf = 0, drawn = 0, frames = 0, spent = 0, counted = performance.now(), turning: { x: number; y: number } | null = null;
-    const loop = (now: number) => {
-      raf = requestAnimationFrame(loop);
+    let drawn = 0, frames = 0, spent = 0, counted = performance.now(), turning: { x: number; y: number } | null = null;
+    builder.frame = (now) => {
       if (camera && now - drawn < CAMERA_GAP) return;
       drawn = now;
       builder.tick(now);
@@ -39,6 +38,11 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
         if (debug.current) debug.current.textContent = report(builder, world, frames / (now - counted) * 1000, spent / frames);
         frames = spent = 0; counted = now;
       }
+      if (signs.current) {
+        const left = builder.signOf('hand0'), right = builder.signOf('hand1');
+        const text = [left && `Left: ${left}`, right && `Right: ${right}`].filter(Boolean).join('   ') || 'Show your hands to the camera';
+        if (signs.current.textContent !== text) signs.current.textContent = text;
+      }
       const tag = label.current!;
       tag.hidden = !raised;
       if (raised) {
@@ -48,7 +52,6 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
         if (tag.textContent !== text) tag.textContent = text;
       }
     };
-    raf = requestAnimationFrame(loop);
 
     // The mouse: left builds (through the shared pinch code), right turns, the wheel zooms.
     const down = (e: PointerEvent) => { if (e.button === 2) { turning = { x: e.clientX, y: e.clientY }; view.setPointerCapture(e.pointerId); } };
@@ -70,7 +73,7 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
     view.addEventListener('pointerleave', leave); view.addEventListener('contextmenu', menu); view.addEventListener('wheel', wheel, { passive: false });
     addEventListener('resize', resize); addEventListener('keydown', keys); addEventListener('pagehide', save);
     return () => {
-      cancelAnimationFrame(raf);
+      builder.frame = undefined;
       setHandler(null); builder.save(); builder.attach(null); view3d.current = null; world.dispose();
       view.removeEventListener('pointerdown', down); view.removeEventListener('pointermove', move); view.removeEventListener('pointerup', up);
       view.removeEventListener('pointerleave', leave); view.removeEventListener('contextmenu', menu); view.removeEventListener('wheel', wheel);
@@ -96,9 +99,11 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
         <button data-tap onClick={() => builder.placeAgain()}>Move city</button>
         <button data-tap onClick={() => builder.undo()}>Undo</button>
         <Restart onSure={() => builder.restart()} />
+        <button data-tap aria-pressed={debugging} onClick={() => setDebugging(!debugging)}>Debug</button>
         <FullScreenButton onRefused={(why) => builder.say(why)} />
         <Feed />
       </header>
+      {source === 'camera' && <p ref={signs} className="signs" />}
       {debugging && <pre ref={debug} className="debug">Measuring...</pre>}
       {placing && !failed && (
         <section className="placing">
@@ -122,10 +127,9 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
   );
 }
 
-const SIGNS: Record<Exclude<Pose, null>, string> = { one: 'one finger', two: 'two fingers', three: 'three fingers', little: 'little finger', fist: 'fist', palm: 'open palm' };
 function report(builder: Builder, world: World, fps: number, cost: number) {
   const { tel, source } = get(), { calls, triangles } = world.load();
-  const hand = (id: 0 | 1) => { const s = builder.signOf(`hand${id}`); return s ? SIGNS[s] : tel.hands ? 'no sign' : 'not seen'; };
+  const hand = (id: 0 | 1) => builder.signOf(`hand${id}`) ?? 'not seen';
   return [
     `Picture   ${fps.toFixed(0)} fps, ${cost.toFixed(1)} ms each`, `Drawing   ${calls} calls, ${triangles.toLocaleString('en-GB')} triangles`,
     ...(source === 'camera' ? [`Camera    ${tel.camRate} fps, brightness ${Math.round(tel.light ?? 0)}`, `Tracking  ${tel.hands} hands, ${tel.handRate} a second, ${tel.handDelay} ms late`, `Left      ${hand(0)}`, `Right     ${hand(1)}`] : []),

@@ -140,7 +140,8 @@ button.fullscreen { display: inline-flex; align-items: center; gap: 9px; } .full
 .placing { position: absolute; z-index: 8; left: 50%; bottom: 22px; translate: -50% 0; width: min(520px, calc(100vw - 24px)); padding: 16px 20px 20px; background: var(--slab); border-top: 3px solid var(--red); }
 .placing p { font: 700 32px/1 var(--display); color: var(--red); } .placing ul { margin: 10px 0 14px; font: 500 21px/1.3 var(--display); }
 .placing button { padding: 13px 16px; } .palmstead-top button[aria-pressed=true] { border-color: var(--red); }
-.debug { position: absolute; z-index: 8; left: 24px; top: 76px; margin: 0; padding: 10px 14px; background: var(--slab); font: 11px/1.6 var(--mono); }
+.signs { position: absolute; z-index: 8; left: 24px; top: 74px; padding: 5px 12px; background: var(--slab); font: 500 21px/1.2 var(--display); white-space: pre; }
+.debug { position: absolute; z-index: 8; left: 24px; top: 118px; margin: 0; padding: 10px 14px; background: var(--slab); font: 11px/1.6 var(--mono); }
 .stage.palmstead, .door.palmstead { --red: #ffb52e; --line: #ffb52e4d; --slab: #1c1a30e8; --dim: #c3bdd6; --acid: #ffb52e; }
 .door.palmstead:hover, .door.palmstead:focus-within, .door.palmstead.chosen { background: #ffb52e17; }
 .palmstead button { background: #2b2846; } .palmstead button:hover, .palmstead button[data-hover] { background: #4a4270; }
@@ -170,6 +171,7 @@ button.fullscreen { display: inline-flex; align-items: center; gap: 9px; } .full
 }
 @media (max-width: 1000px) {
   .palmstead-top { flex-wrap: wrap; } .palmstead-tools button { grid-template-columns: 1fr; justify-items: center; text-align: center; } .sign { grid-row: auto; } .palmstead-tools button span { display: none; }
+  .signs { left: 8px; top: 146px; } .debug { left: 8px; top: 188px; }
   .palmstead-tools { width: min(700px, calc(100vw - 16px)); padding: 10px 10px 16px; } .palmstead-tools button { padding: 8px 2px; } .palmstead-tools b { font-size: 19px; }
 }
 @media (max-width: 720px) {
