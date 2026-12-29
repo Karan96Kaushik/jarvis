@@ -1,21 +1,11 @@
-/** Palmstead's rules only: no screen, no storage, no imports, so `npm run check` can run them on their own. */
+/** What stands where, and nothing else: no screen, no storage, no imports, so `npm run check` can run it on its own. */
 export const N = 26;
-export type Use = 'road' | 'home' | 'shop' | 'park';
+export const TALLEST = 24;   // floors in a tower
+export const TOWN_TOP = 12;  // floors a sweep of town can grow to
+export type Use = 'road' | 'town' | 'tower' | 'tree';
 export type Ground = 'land' | 'water' | 'none';
-export type Cell = { use: Use | null; level: number };
-export type Stats = {
-  people: number; room: number; jobs: number; homes: number; shops: number; trees: number; cutOff: number;
-  tier: number; advice: string;
-};
-
-/** Growing the city lets buildings go taller. */
-export const TIERS = [
-  { at: 0, name: 'Camp', cap: 3 }, { at: 60, name: 'Hamlet', cap: 5 }, { at: 200, name: 'Village', cap: 8 },
-  { at: 600, name: 'Town', cap: 12 }, { at: 1500, name: 'City', cap: 16 },
-];
-const PER_FLOOR = { home: 4, shop: 3 };
-const WORKERS = .5;      // share of people who want a job
-const NEAR = 2;          // plots within which trees or water please a home
+/** `look` is a random number that settles a building's colours and shape, and travels with it. */
+export type Cell = { use: Use | null; level: number; look: number };
 
 export const at = (x: number, z: number) => (x < 0 || z < 0 || x >= N || z >= N ? -1 : z * N + x);
 export const xz = (i: number): [number, number] => [i % N, Math.floor(i / N)];
@@ -25,6 +15,7 @@ export const sides = (i: number) => {
 };
 /** A steady pseudo-random number, 0..1, for a plot. */
 export const chance = (i: number, salt = 0) => { const v = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v); };
+export const isBuilding = (use: Use | null) => use === 'town' || use === 'tower';
 
 /** An uneven island with a river through it. The same every time, so saved cities always fit. */
 export const GROUND: Ground[] = Array.from({ length: N * N }, (_, i) => {
@@ -34,118 +25,105 @@ export const GROUND: Ground[] = Array.from({ length: N * N }, (_, i) => {
   return Math.abs(x - river) < 1.15 ? 'water' : 'land';
 });
 
+const EMPTY: Cell = { use: null, level: 0, look: 0 };
 type Change = [index: number, before: Cell];
+/** `wreck` marks things that were broken. Everything broken in one chain of events comes back together. */
+type Stroke = { changes: Change[]; wreck?: number };
 
 export class City {
-  cells: Cell[] = GROUND.map(() => ({ use: null, level: 0 }));
-  people = 0;
-  peak = 0;
+  cells: Cell[] = GROUND.map(() => EMPTY);
   /** Goes up with every change, so the picture knows when to redraw. */
   version = 0;
   private stroke: Change[] | null = null;
-  private past: Change[][] = [];
-  private cache: { version: number; stats: Omit<Stats, 'people' | 'tier' | 'advice'>; target: number; green: number } | null = null;
-
-  get tier() { return TIERS.findLastIndex((t) => this.peak >= t.at); }
-  get cap() { return TIERS[this.tier].cap; }
+  private past: Stroke[] = [];
 
   /** Everything between begin() and commit() is undone in one go. */
   begin() { this.commit(); this.stroke = []; }
-  commit() { if (this.stroke?.length) this.past = [...this.past.slice(-59), this.stroke]; this.stroke = null; }
+  commit() { if (this.stroke?.length) this.remember({ changes: this.stroke }); this.stroke = null; }
   revert() { if (this.stroke) this.restore(this.stroke); this.stroke = null; }
-  undo() { this.commit(); const s = this.past.pop(); if (s) this.restore(s); return !!s; }
+  private remember(s: Stroke) { this.past.push(s); if (this.past.length > 60) this.past.shift(); }
+  /** Undoes the last thing. `mended` lists what was broken and is now whole again, so it can be shown flying back. */
+  undo(): { mended: number[] } | null {
+    this.commit();
+    const s = this.past.pop();
+    if (!s) return null;
+    this.restore(s.changes);
+    return { mended: s.wreck === undefined ? [] : [...new Set(s.changes.map(([i]) => i))].filter((i) => this.cells[i].use) };
+  }
   private restore(changes: Change[]) {
     for (const [i, before] of [...changes].reverse()) this.cells[i] = before;
     this.version++;
   }
 
-  /** Whether something could go here. Roads cross water as bridges; nothing replaces a building except another building. */
+  /** Roads cross water as bridges; nothing replaces a building except another building. */
   allows(i: number, use: Use) {
     if (i < 0 || GROUND[i] === 'none') return false;
-    const now = this.cells[i].use, built = now === 'home' || now === 'shop';
+    const now = this.cells[i].use, built = isBuilding(now);
     if (use === 'road') return !built;
     if (GROUND[i] === 'water' || now === 'road') return false;
-    return use === 'park' ? !built : true;
+    return use === 'tree' ? !built : true;
   }
-  put(i: number, use: Use | null, level = 0): boolean {
-    if (use ? !this.allows(i, use) : i < 0 || !this.cells[i].use) return false;
-    const tall = use === 'home' || use === 'shop' ? Math.min(Math.max(Math.round(level), 1), Math.max(this.cap, this.cells[i].level)) : 0;
-    const old = this.cells[i];
+  put(i: number, use: Use | null, level = 1, look = Math.random()): boolean {
+    if (use ? !this.allows(i, use) : i < 0 || !this.cells[i]?.use) return false;
+    const old = this.cells[i], tall = isBuilding(use) ? Math.min(Math.max(Math.round(level), 1), TALLEST) : use ? 1 : 0;
     if (old.use === use && old.level === tall) return false;
     this.stroke?.push([i, old]);
-    this.cells[i] = { use, level: tall };
+    this.cells[i] = use ? { use, level: tall, look: old.use === use ? old.look : look } : EMPTY;
     this.version++;
     return true;
   }
-  clear() {
-    this.cells = GROUND.map(() => ({ use: null, level: 0 }));
-    this.past = []; this.stroke = null; this.people = this.peak = 0; this.version++;
+  /** Something was knocked down. Calls with the same `wreck` number are put back together. */
+  crumble(i: number, wreck: number): Cell | null {
+    const old = this.cells[i];
+    if (!old?.use) return null;
+    const last = this.past.at(-1);
+    if (last?.wreck === wreck) last.changes.push([i, old]); else this.remember({ changes: [[i, old]], wreck });
+    this.cells[i] = EMPTY;
+    this.version++;
+    return old;
   }
 
-  joined(i: number) { return sides(i).some((n) => this.cells[n].use === 'road'); }
-
-  private tally() {
-    if (this.cache?.version === this.version) return this.cache;
-    const s = { room: 0, jobs: 0, homes: 0, shops: 0, trees: 0, cutOff: 0 };
-    const live: [number, number][] = [];
-    this.cells.forEach((c, i) => {
-      if (c.use === 'park') s.trees++;
-      if (c.use !== 'home' && c.use !== 'shop') return;
-      s[c.use === 'home' ? 'homes' : 'shops']++;
-      if (!this.joined(i)) { s.cutOff++; return; }
-      if (c.use === 'shop') s.jobs += c.level * PER_FLOOR.shop;
-      else { s.room += c.level * PER_FLOOR.home; live.push([i, c.level * PER_FLOOR.home]); }
-    });
-    const work = s.room ? Math.min(1, s.jobs / (s.room * WORKERS)) : 0;
-    let target = 0, green = 0;
-    for (const [i, room] of live) {
-      const [x, z] = xz(i);
-      let near = 0;
-      for (let dz = -NEAR; dz <= NEAR; dz++) for (let dx = -NEAR; dx <= NEAR; dx++) {
-        const n = at(x + dx, z + dz);
-        if (n >= 0) near += this.cells[n].use === 'park' ? 1 : GROUND[n] === 'water' ? .3 : 0;
-      }
-      const pleasant = Math.min(1, near / 3);
-      green += pleasant * room;
-      target += room * (.35 + .4 * work + .25 * pleasant);
+  /** Fills whatever is empty: winding streets, towers towards the middle, green edges. Returns how many plots it used. */
+  fill(random: () => number = Math.random): number {
+    const ax = Math.floor(random() * 4), az = Math.floor(random() * 4), bend = random() * 6;
+    const cx = (N - 1) / 2 + (random() - .5) * 7, cz = (N - 1) / 2 + (random() - .5) * 7;
+    const wave = (v: number, k: number) => Math.round(Math.sin(v * .26 + bend + k) * 1.4);
+    let used = 0;
+    const lay = (i: number) => { if (i >= 0 && !this.cells[i].use && this.put(i, 'road')) used++; };
+    for (let k = ax; k < N + 2; k += 5) for (let z = 0; z < N; z++) {
+      lay(at(k + wave(z, 0), z));
+      // Fill the side-step where a street bends, so it stays joined up.
+      const a = k + wave(z, 0), b = k + wave(z + 1, 0);
+      for (let x = Math.min(a, b); x <= Math.max(a, b); x++) lay(at(x, z));
     }
-    return this.cache = { version: this.version, stats: s, target, green: s.room ? green / s.room : 0 };
-  }
-
-  /** People come and go gradually. */
-  step(dt: number) {
-    const { target } = this.tally(), gap = target - this.people;
-    this.people = Math.abs(gap) < .05 ? target : this.people + gap * (1 - Math.exp(-dt * .35));
-    this.peak = Math.max(this.peak, this.people);
-  }
-
-  stats(): Stats {
-    const { stats: s, green } = this.tally(), tier = this.tier, next = TIERS[tier + 1];
-    const roads = this.cells.some((c) => c.use === 'road');
-    const advice = !roads ? 'Draw a road to begin.'
-      : s.cutOff ? (s.cutOff === 1 ? 'A building has no road beside it, so it stands empty.' : `${s.cutOff} buildings have no road beside them, so they stand empty.`)
-      : !s.homes ? 'Raise some homes beside the road.'
-      : s.jobs < s.room * WORKERS * .8 ? 'People are looking for work. Raise some shops.'
-      : green < .6 ? 'Homes fill faster with trees nearby.'
-      : next ? `Reach ${next.at} people to build up to ${next.cap} floors.` : 'The city is thriving. Build on.';
-    return { ...s, people: Math.round(this.people), tier, advice };
+    for (let k = az; k < N; k += 6) for (let x = 0; x < N; x++) lay(at(x, k));
+    for (let i = 0; i < N * N; i++) {
+      if (GROUND[i] !== 'land' || this.cells[i].use) continue;
+      const [x, z] = xz(i), near = Math.max(0, 1 - Math.hypot(x - cx, z - cz) / 12), r = random();
+      if (r < .3 - near * .2) used += +this.put(i, 'tree', 1, random());
+      else if (r < .36) continue;
+      else if (near > .45 && random() < near * .62) used += +this.put(i, 'tower', 5 + near * near * 13 * (.4 + random() * .6), random());
+      else used += +this.put(i, 'town', 2.6 + random() * 2.2 + near * 2.4 * random(), random());
+    }
+    return used;
   }
 
   save(): string {
-    const cells = this.cells.flatMap((c, i) => (c.use ? [[i, c.use, c.level]] : []));
-    return JSON.stringify({ v: 1, people: this.people, peak: this.peak, cells });
+    return JSON.stringify({ v: 2, cells: this.cells.flatMap((c, i) => (c.use ? [[i, c.use, c.level, +c.look.toFixed(3)]] : [])) });
   }
-  /** Ignores anything that does not make sense, so a damaged save cannot break the game. */
-  load(text: string | null) {
+  /** Ignores anything that does not make sense, so a damaged save cannot break the toy. Returns whether there was a save. */
+  load(text: string | null): boolean {
     try {
       const d = JSON.parse(text ?? 'null');
-      if (d?.v !== 1 || !Array.isArray(d.cells)) return;
+      if (d?.v !== 2 || !Array.isArray(d.cells)) return false;
+      this.cells = GROUND.map(() => EMPTY); this.past = []; this.stroke = null; this.version++;
       const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0);
-      this.clear();
-      this.peak = num(d.peak);
-      for (const [i, use, level] of d.cells)
-        if (Number.isInteger(i) && this.cells[i] && ['road', 'home', 'shop', 'park'].includes(use)) this.put(i, use, num(level));
-      this.people = num(d.people);
-    } catch { /* start fresh */ }
+      for (const entry of d.cells) {
+        if (!Array.isArray(entry)) continue;
+        const [i, use, level, look] = entry;
+        if (Number.isInteger(i) && this.cells[i] && ['road', 'town', 'tower', 'tree'].includes(use)) this.put(i, use, num(level), num(look) % 1);
+      }
+      return true;
+    } catch { return false; }
   }
 }

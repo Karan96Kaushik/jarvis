@@ -144,16 +144,29 @@ export function resetLayout() {
   document.querySelectorAll<HTMLElement>('[data-panel]').forEach((el) => apply(el, { x: 0, y: 0, s: 1 }));
 }
 
-/** Mouse and touch dragging. Buttons keep their normal click behaviour. */
+/** Touch screens, where a finger does what a mouse would. */
+export const TOUCH = matchMedia('(pointer: coarse)').matches;
+
+/**
+ * Mouse and touch dragging. Buttons keep their normal click behaviour. Each finger is a grab of its own: `touch0` is
+ * the first one down, `touch1` the next, so a second tap in the same place has the same name as the first.
+ */
 export function attachPointer() {
+  const fingers = new Map<number, string>();
+  const name = (e: PointerEvent) => (e.pointerType === 'touch' ? fingers.get(e.pointerId) : 'mouse');
   const start = (e: PointerEvent) => {
     if (e.button || (e.target as Element).closest('[data-tap], input')) return;
-    down('mouse', { x: e.clientX, y: e.clientY });
+    if (e.pointerType === 'touch') {
+      const used = new Set(fingers.values()), free = ['touch0', 'touch1'].find((n) => !used.has(n));
+      if (!free) return;
+      fingers.set(e.pointerId, free);
+    }
+    down(name(e)!, { x: e.clientX, y: e.clientY });
   };
-  const drag = (e: PointerEvent) => move('mouse', { x: e.clientX, y: e.clientY });
-  // The mouse never presses buttons through here (the browser does that), so a normal release can count as a drop.
-  const end = () => { const g = grabs.get('mouse'); if (g?.tap) grabs.delete('mouse'); else up('mouse', true); };
-  const cancel = () => up('mouse', false);
+  const drag = (e: PointerEvent) => { const id = name(e); if (id) move(id, { x: e.clientX, y: e.clientY }); };
+  // The mouse and fingers never press buttons through here (the browser does that), so a normal release can count as a drop.
+  const end = (e: PointerEvent) => { const id = name(e); fingers.delete(e.pointerId); if (!id) return; if (grabs.get(id)?.tap) grabs.delete(id); else up(id, true); };
+  const cancel = (e: PointerEvent) => { const id = name(e); fingers.delete(e.pointerId); if (id) up(id, false); };
   const fit = () => document.querySelectorAll<HTMLElement>('[data-panel]').forEach((el) => apply(el, placeOf(el)));
   addEventListener('pointerdown', start); addEventListener('pointermove', drag);
   addEventListener('pointerup', end); addEventListener('pointercancel', cancel); addEventListener('resize', fit);

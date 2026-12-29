@@ -1,10 +1,11 @@
-# JARVIS, Rustbloom and Palmstead
+# JARVIS, Rustbloom, Palmstead and Wrecklight
 
-Three things to do with your hands in front of a webcam, chosen from the main menu:
+Four things to do with your hands in front of a webcam, chosen from the main menu:
 
 - **JARVIS**: a heads-up display with hand, head and eye tracking. The assistant and most panels are dummies.
 - **Rustbloom**: combine rain, scrap, spark and spore to grow a drowned city back. Uses hands only, so the face model is not loaded.
-- **Palmstead**: raise a 3D city on an empty island, over the live camera picture. Uses hands only.
+- **Palmstead**: build a city on a floating island, then break it. No score and no rules. Uses hands only.
+- **Wrecklight**: drive a car or a spaceship along a road through space and smash whatever is in the way. Uses hands only.
 
 ```bash
 npm install
@@ -49,24 +50,45 @@ editing them, run `npm run check` to confirm everything can still be made. Icons
 
 ## Palmstead controls
 
-Build a city on an empty island, over your live camera picture. What is left to build is in [BACKLOG.md](BACKLOG.md).
+A toy, not a simulation: nothing to manage and nothing to unlock. What could come next is in [BACKLOG.md](BACKLOG.md).
 
 | Do this | To |
 | --- | --- |
-| Hold up one, two or three fingers | Choose road, homes or shops |
-| Hold up your little finger | Choose trees |
-| Pinch and drag | Draw a road or plant trees |
-| Pinch a plot and pull up | Raise a building |
-| Pinch a building and move sideways | Pick it up and carry it. Up or down changes its height |
-| Hold a fist | Clear what is under it |
-| Pinch with both hands | Move, resize and turn the city |
-| Hold up an open palm | Set the city down, while placing it |
+| Hold up one, two or three fingers, or the little finger | Choose town, tower, road or trees |
+| Pinch and sweep (town) | Grow buildings. Linger, or go over them again, to make them taller |
+| Pinch and pull up (tower) | Raise a tower. Pinch a building and move sideways to carry it |
+| Make a fist | Smash, whatever is chosen. Sweep the fist to keep smashing |
+| Choose Meteor, pinch, hold, let go | Drop a meteor. A longer hold makes a bigger one |
+| Choose Twister, pinch and drag | Pull a twister through the city |
+| Pinch with both hands | Move, resize and turn the island |
+| Hold up an open palm | Set the island down, while placing it |
 
-With a mouse: drag to build, right-drag to turn, scroll to zoom, `1` to `5` to choose, `Ctrl`/`Cmd`+`Z` to undo. `D` or the
-Debug button shows speed, hands seen and the current gesture. Buildings need a road beside them. Work and nearby trees bring people in, and more people allow taller buildings.
+**Fill the island** builds on every empty plot, **Break it all** takes everything down, and **Undo** flies broken pieces back
+into place. **Change sky** goes through golden hour, night, morning and midday.
+
+With a mouse: press and drag, right-drag to turn, scroll to zoom, `1` to `7` to choose, `Ctrl`/`Cmd`+`Z` to undo. `D` shows
+speed, hands seen and the current gesture. The glow and the soft focus are left out while the camera runs, to leave graphics time for hand tracking.
+
+By touch: one finger builds or breaks, two fingers move, turn and zoom. **Reset view** brings the whole island back.
+
+The city is meant to look like an architectural model. Sixteen painted storeys and sixteen surfaces are drawn by code when
+the game starts (`materials.ts`), and every building shares them, so variety costs almost no extra drawing work.
 
 It uses [three.js](https://threejs.org) rather than Unity: it shares the page with the hand tracking, starts quickly and
 loads only when Palmstead is chosen.
+
+## Wrecklight controls
+
+There is no way to lose. Hitting things keeps a run going, and flying through rings gives a boost.
+
+| With | Steer | Boost | Climb, in the ship |
+| --- | --- | --- | --- |
+| Hands | Hold both up like a steering wheel and tilt them. One hand points the way | Push them towards the camera | Raise or lower them |
+| Keys | Left and right arrows, or `A` and `D` | Hold `Space` or `Shift` | Up and down arrows, or `W` and `S` |
+| Mouse | Hold the button and point | `Space` | Point higher or lower |
+| Touch | Slide a finger | Hold Boost, or a second finger | Slide up or down |
+
+`C` switches between car and ship. `I` shows speed and steering figures.
 
 ## Where things are
 
@@ -79,9 +101,16 @@ loads only when Palmstead is chosen.
 | `src/tracking/gaze.ts`, `src/calibration.ts` | Gaze model and its calibration |
 | `src/rustbloom/rules.ts`, `elements.json` | Rustbloom recipes, with no screen code |
 | `src/rustbloom/table.ts` | Rustbloom play: drag, merge, double pinch, shelf. Tuning values are at the top |
-| `src/palmstead/city.ts` | Palmstead rules. `npm run check` tests them |
+| `src/palmstead/city.ts` | What stands where, undo, and Fill. `npm run check` tests it |
 | `src/palmstead/poses.ts`, `builder.ts` | Hand signs, and what each gesture does. Tuning values are at the top |
-| `src/palmstead/world.ts` | The 3D city |
+| `src/palmstead/world.ts` | The 3D view: growing, breaking, cars, camera. Tuning values are at the top |
+| `src/palmstead/shapes.ts` | What buildings, trees and roads are made of |
+| `src/palmstead/materials.ts` | Façades, surfaces and leaves, and how light falls on them |
+| `src/palmstead/rubble.ts` | Falling towers, debris, and pieces flying back |
+| `src/palmstead/sky.ts`, `effects.ts` | Skies, island, water and clouds; smoke, sparks and shockwaves |
+| `src/wrecklight/race.ts` | Wrecklight's road, driving and crashes, with no screen code. `npm run check` tests it |
+| `src/wrecklight/pilot.ts` | Turns hands, keys, mouse and touch into steering. Tuning values are at the top |
+| `src/wrecklight/space.ts` | Wrecklight's 3D view |
 | `src/interaction.ts` | Turns pinches and gaze into drags, taps and focus |
 | `src/overlay.ts` | Everything drawn on the canvas |
 | `src/components/panels.tsx` | The panels. Add one by wrapping content in `<Panel>` |
@@ -99,6 +128,10 @@ battery in Low Power Mode, with a real camera: display 60, hands 19.5, eyes 14. 
 - Full-screen filters, blending and constant animation slow the hand model down, because they share the GPU.
 - Do not put both models on the GPU: in Firefox that was slower than one on each.
 - Turn off Low Power Mode or plug in for more speed.
+
+Palmstead and Wrecklight, measured on 29 December 2026 in the Claude app's built-in browser at 1280 by 764: Palmstead 57 to
+59 pictures a second, also while breaking everything; Wrecklight 60. With a camera both are held to 30, to leave graphics
+time for hand tracking. That test used a stand-in video, and phone sizes were only simulated.
 
 ## Limits
 

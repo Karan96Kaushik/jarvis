@@ -1,4 +1,5 @@
 import { FullScreenButton } from './FullScreen';
+import { TOUCH } from '../interaction';
 import { useStore, type Game, type Input } from '../store';
 
 const GAMES: { id: Game; name: string; pitch: string; moves: [string, string][]; other: Input; otherLabel: string }[] = [
@@ -10,12 +11,17 @@ const GAMES: { id: Game; name: string; pitch: string; moves: [string, string][];
   {
     id: 'rustbloom', name: 'RUSTBLOOM', pitch: 'Four things are left in a drowned city. Combine them and grow it back.',
     moves: [['Pinch and drag', 'Move an element'], ['Drop on another', 'Combine them'], ['Double pinch', 'Duplicate it'], ['Drop on the shelf', 'Put it away']],
-    other: 'mouse', otherLabel: 'Play with a mouse',
+    other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse',
   },
   {
-    id: 'palmstead', name: 'PALMSTEAD', pitch: 'An empty island and your bare hands. Raise a city.',
-    moves: [['One to three fingers', 'Choose what to build'], ['Pinch and drag', 'Draw a road'], ['Pinch, pull up', 'Raise a building'], ['Hold a fist', 'Clear a plot'], ['Both hands', 'Move and turn']],
-    other: 'mouse', otherLabel: 'Play with a mouse',
+    id: 'palmstead', name: 'PALMSTEAD', pitch: 'A floating island to build on and break. No score, no rules.',
+    moves: [['Pinch and sweep', 'Grow a town'], ['Pinch, pull up', 'Raise a tower'], ['Make a fist', 'Smash it'], ['Pinch, hold, let go', 'Drop a meteor'], ['Both hands', 'Move and turn']],
+    other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse',
+  },
+  {
+    id: 'wrecklight', name: 'WRECKLIGHT', pitch: 'A road through deep space, and a lot of things in the way. Hit them.',
+    moves: [['Hold up both hands', 'Take the wheel'], ['Tilt them', 'Steer'], ['Push them forward', 'Boost'], ['Raise or lower', 'Climb, in the ship']],
+    other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with keys',
   },
 ];
 
@@ -30,9 +36,9 @@ export function Menu({ onStart }: { onStart: (game: Game, input: Input) => void 
           <h1>{g.name}</h1>
           <p>{g.pitch}</p>
           <dl>{g.moves.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-          <div className="go">
-            <button className="primary" disabled={busy} onClick={() => onStart(g.id, 'camera')}>Play with camera</button>
-            <button disabled={busy} onClick={() => onStart(g.id, g.other)}>{g.otherLabel}</button>
+          <div className={TOUCH && g.other === 'mouse' ? 'go touch' : 'go'}>
+            <button className={TOUCH && g.other === 'mouse' ? '' : 'primary'} disabled={busy} onClick={() => onStart(g.id, 'camera')}>Play with camera</button>
+            <button className={TOUCH && g.other === 'mouse' ? 'primary' : ''} disabled={busy} onClick={() => onStart(g.id, g.other)}>{g.otherLabel}</button>
           </div>
         </article>
       ))}

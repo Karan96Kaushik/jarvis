@@ -1,11 +1,9 @@
-// Checks Palmstead's rules without a browser.
+// Checks what Palmstead remembers about the island, without a browser.
 import assert from 'node:assert/strict';
-import { City, GROUND, N, TIERS, at, sides } from '../src/palmstead/city.ts';
+import { City, GROUND, N, TALLEST, at, sides } from '../src/palmstead/city.ts';
 
-const land = (i) => GROUND[i] === 'land', live = (c, s = 120) => { for (let i = 0; i < s * 10; i++) c.step(.1); };
-const mid = 12, row = (x) => at(x, mid);
-const c = new City();
-assert.match(c.stats().advice, /road/);
+const mid = 12, row = (x) => at(x, mid), count = (c, use) => c.cells.filter((x) => x.use === use).length;
+const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 // The island is one piece of land and river, with room to build a city.
 const seen = new Set([GROUND.indexOf('land')]);
@@ -14,42 +12,41 @@ assert.equal(seen.size, GROUND.filter((g) => g !== 'none').length);
 assert.ok(GROUND.filter((g) => g === 'land').length > 300);
 
 // Roads bridge the river; buildings and trees do not.
-const wet = GROUND.indexOf('water');
-assert.ok(c.put(wet, 'road')); assert.ok(!new City().put(wet, 'home', 1)); assert.ok(!new City().put(wet, 'park'));
-assert.ok(!c.put(GROUND.indexOf('none'), 'road'));
+const wet = GROUND.indexOf('water'), c = new City();
+assert.ok(c.put(wet, 'road')); assert.ok(!new City().put(wet, 'town', 1)); assert.ok(!new City().put(wet, 'tree'));
+assert.ok(!c.put(GROUND.indexOf('none'), 'road')); assert.ok(!c.put(-1, null));
 
 // One stroke is one undo, and undo puts everything back.
-c.clear(); c.begin(); for (let x = 4; x < 22; x++) c.put(row(x), 'road'); c.commit();
-const before = c.save();
-c.begin(); c.put(at(5, mid - 1), 'home', 1); c.put(at(5, mid - 1), 'home', 3); c.commit();
-assert.ok(c.undo()); assert.equal(c.save(), before);
-c.begin(); c.put(at(5, mid - 1), 'home', 2); c.revert(); assert.equal(c.save(), before);
+c.begin(); for (let x = 4; x < 22; x++) c.put(row(x), 'road'); c.commit();
+const before = c.save(), plot = at(5, mid - 1);
+c.begin(); c.put(plot, 'tower', 1); c.put(plot, 'tower', 3); c.commit();
+assert.deepEqual(c.undo(), { mended: [] }); assert.equal(c.save(), before);
+c.begin(); c.put(plot, 'town', 2); c.revert(); assert.equal(c.save(), before);
 
-// Height is limited, roads do not flatten buildings, and buildings do not cover roads.
-c.put(at(5, mid - 1), 'home', 99); assert.equal(c.cells[at(5, mid - 1)].level, TIERS[0].cap);
-assert.ok(!c.put(at(5, mid - 1), 'road')); assert.ok(!c.put(row(5), 'home', 1));
+// Height is limited, roads do not flatten buildings, buildings do not cover roads, and growing keeps the look.
+c.put(plot, 'tower', 99, .5); assert.equal(c.cells[plot].level, TALLEST);
+c.put(plot, 'tower', 4, .9); assert.equal(c.cells[plot].look, .5);
+assert.ok(!c.put(plot, 'road')); assert.ok(!c.put(row(5), 'town', 1));
 
-// Nobody lives where no road goes. Work and trees bring people in.
-const far = new City(); far.put(at(8, 8), 'home', 3); live(far); assert.equal(far.stats().people, 0); assert.equal(far.stats().cutOff, 1);
-live(c); const alone = c.stats().people;
-c.put(at(6, mid - 1), 'shop', 3); live(c); const work = c.stats().people;
-c.put(at(4, mid - 1), 'park'); c.put(at(4, mid - 2), 'park'); c.put(at(5, mid - 2), 'park'); live(c); const trees = c.stats().people;
-assert.ok(alone > 0 && work > alone && trees > work, `${alone}, ${work}, ${trees}`);
-
-// A player who follows the advice reaches every stage.
-const g = new City(); let rounds = 0;
-for (let x = 0; x < N; x++) for (let z = 3; z < N; z += 4) g.put(at(x, z), 'road');
-for (; g.tier < TIERS.length - 1 && rounds < 40; rounds++) {
-  for (let i = 0; i < N * N; i++) {
-    const z = Math.floor(i / N) % 4;
-    if (!land(i) || z === 3) continue;
-    if (z === 1) g.put(i, 'park'); else g.put(i, i % 5 < 3 ? 'home' : 'shop', g.cap);
-  }
-  live(g, 60);
+// Fill makes a varied city, leaves what was there alone, and then has nothing left to do but odd gaps.
+for (let seed = 1; seed < 30; seed++) {
+  const f = new City(); f.put(plot, 'tower', 7, .5);
+  assert.ok(f.fill(dice(seed)) > 300); assert.deepEqual(f.cells[plot], { use: 'tower', level: 7, look: .5 });
+  for (const use of ['road', 'town', 'tower', 'tree']) assert.ok(count(f, use) > 12, `${use} with seed ${seed}`);
 }
-assert.equal(TIERS[g.tier].name, 'City');
 
-// Saving and loading give the same city; a damaged save is ignored.
-const copy = new City(); copy.load(g.save()); assert.equal(copy.save(), g.save());
-for (const bad of ['', 'x', '{}', '{"v":1,"cells":[[9999,"home",2],[5,"castle",1],[null]]}', '{"v":1,"cells":[7]}']) { const b = new City(); b.load(bad); assert.equal(b.cells.filter((x) => x.use).length, 0); }
-console.log({ land: GROUND.filter((x) => x === 'land').length, fullCity: g.stats().people, stagesInRounds: rounds });
+// Everything broken in one go comes back in one go, exactly as it was. Building in between does not get in the way.
+const b = new City(); b.fill(dice(7));
+const whole = b.save(), all = b.cells.flatMap((x, i) => (x.use ? [i] : []));
+all.forEach((i) => b.crumble(i, 1));
+assert.equal(b.cells.filter((x) => x.use).length, 0); assert.equal(b.crumble(all[0], 1), null);
+assert.equal(b.undo().mended.length, all.length); assert.equal(b.save(), whole);
+b.crumble(all[0], 2); b.crumble(all[1], 3); b.undo(); assert.equal(b.cells[all[0]].use, null); b.undo(); assert.equal(b.save(), whole);
+assert.equal(new City().undo(), null);
+
+// Saving and loading give the same city; a damaged or older save is ignored.
+const copy = new City(); assert.ok(copy.load(b.save())); assert.equal(copy.save(), b.save());
+for (const bad of ['', 'x', '{}', '{"v":1,"cells":[[5,"home",2]]}', '{"v":2,"cells":[[9999,"town",2],[5,"castle",1],[null],7]}']) {
+  const d = new City(); d.load(bad); assert.equal(d.cells.filter((x) => x.use).length, 0);
+}
+console.log({ plots: N * N, land: GROUND.filter((x) => x === 'land').length, cityUses: all.length });

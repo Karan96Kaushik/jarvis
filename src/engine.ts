@@ -129,7 +129,7 @@ export class Engine {
     if (now - this.lastDraw >= DRAW_GAP) {
       this.lastDraw = now;
       const front = fit(this.stage.front);
-      if (!this.calibration) drawFront(front, this.frame, now, get().game === 'palmstead');
+      if (!this.calibration) drawFront(front, this.frame, now, get().game === 'palmstead' || get().game === 'wrecklight');
     }
     if (now - this.lastTel >= 150) this.publish(now);
   };

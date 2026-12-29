@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { FullScreenButton } from '../components/FullScreen';
-import { setHandler } from '../interaction';
+import { setHandler, TOUCH } from '../interaction';
 import { get, useStore } from '../store';
-import { Builder, TOOLS } from './builder';
-import { TIERS } from './city';
+import { Builder, TOOLS, type Tool } from './builder';
+import { TALLEST } from './city';
 import type { Pose } from './poses';
 import { World } from './world';
 
@@ -11,7 +11,7 @@ const CAMERA_GAP = 24;   // ms between pictures while the camera runs, leaving g
 
 export default function Palmstead({ onExit }: { onExit: () => void }) {
   const [builder] = useState(() => new Builder());
-  const { tool, stats, news, placing } = useSyncExternalStore(builder.subscribe, builder.get);
+  const { tool, news, placing } = useSyncExternalStore(builder.subscribe, builder.get);
   const source = useStore((s) => s.source);
   const canvas = useRef<HTMLCanvasElement>(null), label = useRef<HTMLParagraphElement>(null);
   const debug = useRef<HTMLPreElement>(null), signs = useRef<HTMLParagraphElement>(null), view3d = useRef<World | null>(null);
@@ -20,9 +20,10 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     const view = canvas.current!, camera = source === 'camera';
     let world: World;
-    try { world = new World(view, builder.city, camera ? 1 : 1.5); } catch (e) { console.error(e); setFailed(true); return; }
+    try { world = new World(view, builder.city, !camera, TOUCH); } catch (e) { console.error(e); setFailed(true); return; }
     view3d.current = world;
     builder.attach(world, camera); setHandler(builder);
+    if (TOUCH && !camera) builder.say('One finger builds. Two fingers move, zoom and turn.');
     if (import.meta.env.DEV) Object.assign(window, { palmstead: { builder, world } });   // for testing in the console
 
     let drawn = 0, frames = 0, spent = 0, counted = performance.now(), turning: { x: number; y: number } | null = null;
@@ -30,9 +31,9 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
       if (camera && now - drawn < CAMERA_GAP) return;
       drawn = now;
       builder.tick(now);
-      const marks = builder.marks(), raised = marks.find((m) => m.floors);
+      const raised = builder.raising();
       const began = performance.now();
-      world.mark(marks); world.frame(now);
+      world.mark(builder.marks()); world.frame(now);
       frames++; spent += performance.now() - began;
       if (now - counted > 500) {
         if (debug.current) debug.current.textContent = report(builder, world, frames / (now - counted) * 1000, spent / frames);
@@ -48,7 +49,7 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
       if (raised) {
         const p = world.above(raised.cell);
         tag.style.translate = `${p.x}px ${p.y}px`;
-        const text = `${raised.floors} ${raised.floors === 1 ? 'floor' : 'floors'}${raised.floors >= builder.city.cap ? ', the limit for now' : ''}`;
+        const text = `${raised.floors} ${raised.floors === 1 ? 'floor' : 'floors'}${raised.floors >= TALLEST ? ', the limit' : ''}`;
         if (tag.textContent !== text) tag.textContent = text;
       }
     };
@@ -56,52 +57,51 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
     // The mouse: left builds (through the shared pinch code), right turns, the wheel zooms.
     const down = (e: PointerEvent) => { if (e.button === 2) { turning = { x: e.clientX, y: e.clientY }; view.setPointerCapture(e.pointerId); } };
     const move = (e: PointerEvent) => {
-      if (!turning) { builder.pointAt({ x: e.clientX, y: e.clientY }); return; }
+      if (!turning) { if (e.pointerType !== 'touch') builder.pointAt({ x: e.clientX, y: e.clientY }); return; }
       world.orbit(e.clientX - turning.x, e.clientY - turning.y); turning = { x: e.clientX, y: e.clientY };
     };
     const up = (e: PointerEvent) => { if (e.button === 2) turning = null; };
     const leave = () => builder.pointAt(null), menu = (e: Event) => e.preventDefault();
     const wheel = (e: WheelEvent) => { e.preventDefault(); world.zoom(Math.exp(e.deltaY * .0012), { x: e.clientX, y: e.clientY }); };
-    const resize = () => world.resize(), save = () => builder.save();
+    const resize = () => world.resize(), save = () => builder.save(), hide = () => { if (document.hidden) save(); };   // phones often never send pagehide
     const keys = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); builder.undo(); return; }
+      if ((e.target as Element).closest('input') || e.repeat) return;
       const t = !e.metaKey && !e.ctrlKey && !e.altKey ? TOOLS[+e.key - 1] : undefined;
       if (t) builder.pick(t.id);
       if (e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey) setDebugging((on) => !on);
     };
     view.addEventListener('pointerdown', down); view.addEventListener('pointermove', move); view.addEventListener('pointerup', up);
     view.addEventListener('pointerleave', leave); view.addEventListener('contextmenu', menu); view.addEventListener('wheel', wheel, { passive: false });
-    addEventListener('resize', resize); addEventListener('keydown', keys); addEventListener('pagehide', save);
+    addEventListener('resize', resize); addEventListener('keydown', keys); addEventListener('pagehide', save); document.addEventListener('visibilitychange', hide);
     return () => {
       builder.frame = undefined;
       setHandler(null); builder.save(); builder.attach(null); view3d.current = null; world.dispose();
       view.removeEventListener('pointerdown', down); view.removeEventListener('pointermove', move); view.removeEventListener('pointerup', up);
       view.removeEventListener('pointerleave', leave); view.removeEventListener('contextmenu', menu); view.removeEventListener('wheel', wheel);
-      removeEventListener('resize', resize); removeEventListener('keydown', keys); removeEventListener('pagehide', save);
+      removeEventListener('resize', resize); removeEventListener('keydown', keys); removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', hide);
     };
   }, [builder, source]);
   useEffect(() => { if (view3d.current) view3d.current.clear = overCamera; }, [overCamera, source]);
 
-  const next = TIERS[stats.tier + 1];
+  const chosen = TOOLS.find((t) => t.id === tool)!, camera = source === 'camera';
+  const button = (t: (typeof TOOLS)[number]) => (
+    <button key={t.id} data-tap aria-pressed={tool === t.id} onClick={() => builder.pick(t.id)}>
+      <Icon tool={t.id} />{camera && t.sign && <Sign pose={t.sign} />}<b>{t.name}</b>
+    </button>
+  );
   return (
     <>
       <canvas ref={canvas} className="palmstead-view" aria-label="Your city" />
       <p ref={label} className="floors" hidden />
       <header className="palmstead-top">
         <button data-tap onClick={onExit}>Menu</button>
-        <h1>{TIERS[stats.tier].name}</h1>
-        <dl>
-          <div><dt>People</dt><dd>{stats.people}{next && <small> / {next.at}</small>}</dd></div>
-          <div><dt>Jobs</dt><dd>{stats.jobs}</dd></div>
-        </dl>
         <span className="spacer" />
-        {source === 'camera' && <button data-tap aria-pressed={overCamera} onClick={() => setOverCamera(!overCamera)}>{overCamera ? 'Hide camera' : 'Show camera'}</button>}
-        <button data-tap onClick={() => builder.placeAgain()}>Move city</button>
-        <button data-tap onClick={() => builder.undo()}>Undo</button>
-        <Restart onSure={() => builder.restart()} />
-        <button data-tap aria-pressed={debugging} onClick={() => setDebugging(!debugging)}>Debug</button>
+        {camera && <button data-tap aria-pressed={overCamera} onClick={() => setOverCamera(!overCamera)}>{overCamera ? 'Hide camera' : 'Show camera'}</button>}
+        {camera ? <button data-tap onClick={() => builder.placeAgain()}>Move city</button> : <button data-tap onClick={() => builder.centre()}>Reset view</button>}
+        <button data-tap onClick={() => builder.nextSky()}>Change sky</button>
         <FullScreenButton onRefused={(why) => builder.say(why)} />
-        <Feed />
+        {camera && <Feed />}
       </header>
       {source === 'camera' && <p ref={signs} className="signs" />}
       {debugging && <pre ref={debug} className="debug">Measuring...</pre>}
@@ -113,35 +113,37 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
         </section>
       )}
       <footer className="palmstead-tools" hidden={placing}>
-        <p>{failed ? 'This browser could not start 3D graphics.' : stats.advice}</p>
-        <div role="toolbar" aria-label="What to build">
-          {TOOLS.map((t) => (
-            <button key={t.id} data-tap aria-pressed={tool === t.id} onClick={() => builder.pick(t.id)}>
-              <Sign pose={t.sign} /><b>{t.name}</b><span>{t.how}</span>
-            </button>
-          ))}
+        <p>{failed ? 'This browser could not start 3D graphics.' : camera ? chosen.how : mouseWords(chosen.how)}</p>
+        <div>
+          <div role="toolbar" aria-label="Build">{TOOLS.slice(0, 4).map(button)}<button data-tap className="big" onClick={() => builder.fill()}>Fill the island</button></div>
+          <div role="toolbar" aria-label="Break" className="break">{TOOLS.slice(4).map(button)}<button data-tap className="big" onClick={() => builder.breakAll()}>Break it all</button></div>
+          <button data-tap className="big undo" onClick={() => builder.undo()}>Undo</button>
         </div>
       </footer>
-      {news && <div key={news.key} className={news.big ? 'announce found' : 'announce'} role="status"><p>{news.text}</p></div>}
+      {news && <div key={news.key} className="announce" role="status"><p>{news.text}</p></div>}
     </>
   );
 }
 
 function report(builder: Builder, world: World, fps: number, cost: number) {
-  const { tel, source } = get(), { calls, triangles } = world.load();
+  const { tel, source } = get(), { calls, triangles, bits, falling, ratio } = world.load();
   const hand = (id: 0 | 1) => builder.signOf(`hand${id}`) ?? 'not seen';
   return [
-    `Picture   ${fps.toFixed(0)} fps, ${cost.toFixed(1)} ms each`, `Drawing   ${calls} calls, ${triangles.toLocaleString('en-GB')} triangles`,
+    `Picture   ${fps.toFixed(0)} fps, ${cost.toFixed(1)} ms each`, `Drawing   ${calls} calls, ${triangles.toLocaleString('en-GB')} triangles, sharpness ${ratio.toFixed(2)}`, `Rubble    ${bits} pieces, ${falling} toppling`,
     ...(source === 'camera' ? [`Camera    ${tel.camRate} fps, brightness ${Math.round(tel.light ?? 0)}`, `Tracking  ${tel.hands} hands, ${tel.handRate} a second, ${tel.handDelay} ms late`, `Left      ${hand(0)}`, `Right     ${hand(1)}`] : []),
     `Now       ${builder.doing()}`,
   ].join('\n');
 }
 
-function Restart({ onSure }: { onSure: () => void }) {
-  const [sure, setSure] = useState(false);
-  useEffect(() => { if (sure) { const t = setTimeout(() => setSure(false), 4000); return () => clearTimeout(t); } }, [sure]);
-  return <button data-tap onClick={() => { if (sure) onSure(); setSure(!sure); }}>{sure ? 'Erase this city?' : 'Start over'}</button>;
-}
+/** The same hint for people without a camera. */
+const mouseWords = (how: string) => how.replace('Make a fist, any time. Sweep it to keep smashing.', TOUCH ? 'Tap. Drag to keep smashing.' : 'Click. Drag to keep smashing.').replace(/Pinch/g, 'Press').replace('Press and sweep', 'Drag').replace('Press and draw', 'Drag');
+
+const ICONS: Record<Tool, string> = {
+  town: 'M3 27V14l6-5 6 5v13zM17 27V8h8v19zM27 27V16h4v11z', tower: 'M11 29V9l3-3V1h2v5l3 3v20zM6 29V18h3v11zM21 29V15h4v14z', road: 'M12 2h3v6h-3zM17 2h3l8 27h-5zM12 2 4 29h5L15 2zM14.5 12h3v6h-3zM14.5 22h3v7h-3z',
+  tree: 'M16 1l7 10h-4l6 9h-7v9h-4v-9H7l6-9H9z', smash: 'M16 1l3 9 8-6-4 9 9 1-8 5 6 8-9-3-1 7-5-6-6 6v-8l-9 1 7-6-7-6 9 1-2-9 7 6z',
+  meteor: 'M30 1 17 7l5-6L9 11a10 10 0 1 0 13 13L31 10l-6 5z', twister: 'M3 3h26v4H3zM7 9h20v4H7zM10 15h14v4H10zM12 21h8v3h-8zM13 26h5v4h-3z',
+};
+const Icon = ({ tool }: { tool: Tool }) => <svg className="icon" viewBox="0 0 32 32" aria-hidden="true"><path d={ICONS[tool]} /></svg>;
 
 function Feed() {
   const source = useStore((s) => s.source), rate = useStore((s) => s.tel.handRate), light = useStore((s) => s.tel.light);

@@ -8,6 +8,7 @@ import { useStore } from './store';
 
 /** Loaded only when chosen, because the 3D engine is large. */
 const Palmstead = lazy(() => import('./palmstead/Palmstead'));
+const Wrecklight = lazy(() => import('./wrecklight/Wrecklight'));
 
 export function App() {
   const video = useRef<HTMLVideoElement>(null), back = useRef<HTMLCanvasElement>(null), front = useRef<HTMLCanvasElement>(null);
@@ -30,7 +31,7 @@ export function App() {
       <canvas ref={back} aria-hidden="true" />
       {!running ? <Menu onStart={(g, input) => engine?.start(g, input)} />
         : game === 'jarvis' ? <Jarvis engine={engine} />
-        : game === 'palmstead' ? <Suspense fallback={null}><Palmstead onExit={() => engine.stop()} /></Suspense> : <Rustbloom onExit={() => engine.stop()} />}
+        : game === 'palmstead' ? <Suspense fallback={null}><Palmstead onExit={() => engine.stop()} /></Suspense> : game === 'wrecklight' ? <Suspense fallback={null}><Wrecklight onExit={() => engine.stop()} /></Suspense> : <Rustbloom onExit={() => engine.stop()} />}
       <canvas ref={front} className="front" aria-hidden="true" />
     </main>
   );

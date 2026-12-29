@@ -1,31 +1,33 @@
 # Palmstead backlog
 
-Palmstead is an original hand-controlled city game in the browser. This list follows the supplied AR city backlog.
-**Done** means built and checked with simulated hands, a stand-in camera picture or a mouse. Nothing here has been
-tried by a person with a live camera yet.
+On 29 December 2026 Palmstead changed from a city builder to a casual toy: build and break, with the visuals first. People,
+jobs, growth stages and advice were removed. Money, zoning and districts are no longer planned.
 
-| Milestone | State | Done | Still to do |
-| --- | --- | --- | --- |
-| 1. Camera and 3D scene | Done | Live camera behind a three.js city, permission errors, mouse fallback, camera clean-up | Rear camera on phones |
-| 2. Hand tracking | Mostly done | Two hands, 21 points each, smoothing, pinch hysteresis, hold times, current gesture on screen, debug panel | Sensitivity settings; true left and right (hands are told apart by side of the screen); swipe |
-| 3. Pinch interaction | Done | Pick up, carry, snap to the grid and set down, using buildings instead of a test cube. Red marker where there is no room | Outline on the building itself |
-| 4. Miniature city | Part done | Island, river, roads, bridges, trees, varied buildings, traffic, day and night | Generated cities from a seed, districts, industry, street furniture |
-| 5. City interaction | Mostly done | Place, move, resize and turn the city; raise, lower, carry and clear buildings; undo | Turning single buildings, building information panel |
-| 6. Performance | Part done | Instancing (a full city is 11 draw calls), tracking in a worker, 3D engine loaded on demand, frame figures | Adaptive resolution; tests on real phones and in Safari. Levels of detail and chunks only if measurements call for them |
-| 7. Gameplay | Part done | People, jobs, five growth stages, advice, saving | Money and building costs, catalogue, zoning, first-time tutorial |
+Later the same day its look changed from bright low-poly to a realistic architectural miniature.
 
-## Where this differs from the supplied plan
+Everything under Done was checked with a mouse, simulated touch or simulated hands. Nobody has tried this version with a live camera yet.
 
-| Plan | Here | Why |
+| Part | Done | Could come next |
 | --- | --- | --- |
-| Start with a single cube | Went straight to buildings | The shared pinch code was already working in the other games |
-| New folder structure | Kept the existing one | Tracking is shared by three games, and rules, gestures, drawing and screen are already separate files |
-| Fist cancels, point inspects | Fist clears a plot, raised fingers choose what to build | Building needs no menus this way. Undo covers cancelling |
-| Surface detection through WebXR | The city is placed by hand on the picture | Works in every browser. It does not follow the room if the camera moves |
+| Building | Town, towers, roads, trees, Fill the island, carrying buildings | Landmarks, colour themes |
+| Breaking | Smash, meteor, twister, toppling towers that knock others down, Break it all, Undo that rebuilds | More ways to break, slow motion on demand |
+| Look | Painted façades in European and contemporary styles, streets with crossings and trees, parks and squares, golden hour, night, morning and midday, reflections, soft focus | People, moored boats, more landmark buildings, weather |
+| Phones | Touch controls, upright and sideways layouts, lighter graphics | Tests on real phones |
+| Hands | Signs, pinch, fist, two-hand moves, placing over the camera | Sensitivity settings, throwing buildings |
+| Sound | None | Building, smashing and ambient sounds |
+| Speed | Shared draw calls, sharpness that adapts without the camera | Tests in Safari, rear camera |
 
-## Suggested next steps
+## Suggested next step
 
-1. Play it with a real camera and tune the values at the top of `builder.ts` and `poses.ts`.
-2. Add the first-time tutorial and sensitivity settings.
-3. Add money and building costs.
-4. Add the rear camera and adaptive resolution, then test on phones.
+Play it with a real camera and tune the values at the top of `builder.ts` and `world.ts`.
+
+## Wrecklight
+
+| Part | Done | Could come next |
+| --- | --- | --- |
+| Driving | Car and ship, hands, keys, mouse and touch, boost, ramps, rings | Sensitivity settings, more craft |
+| Crashing | Blocks, rocks, traffic, exploding tankers, runs of hits | Bigger set pieces |
+| Look | Nebula, planets, debris, colours that change along the road | More places to drive through |
+| Sound | None | Engine and crashes |
+
+Next: drive it with a real camera, then tune the values at the top of `pilot.ts`.
