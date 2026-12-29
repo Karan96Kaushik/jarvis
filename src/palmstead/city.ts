@@ -109,7 +109,7 @@ export class City {
   }
 
   save(): string {
-    return JSON.stringify({ v: 2, cells: this.cells.flatMap((c, i) => (c.use ? [[i, c.use, c.level, +c.look.toFixed(3)]] : [])) });
+    return JSON.stringify({ v: 2, cells: this.cells.flatMap((c, i) => (c.use ? [[i, c.use, c.level, Math.min(.999, +c.look.toFixed(3))]] : [])) });
   }
   /** Ignores anything that does not make sense, so a damaged save cannot break the toy. Returns whether there was a save. */
   load(text: string | null): boolean {
