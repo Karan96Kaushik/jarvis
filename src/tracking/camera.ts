@@ -1,0 +1,99 @@
+import type { Link, RawFrame, Source } from './types';
+import type { FromWorker, Kind, ToWorker } from './worker';
+
+/**
+ * Picture width sent to each model. Hands lose nothing at 640. The iris model needs a face about 256 px wide,
+ * so the face gets a larger picture.
+ */
+const WIDTH: Record<Kind, number> = { hands: 640, face: 960 };
+/** Shortest gap between face passes, ms. Leaves processor time for the hands. */
+const FACE_GAP = 60;
+
+type Tracker = { worker: Worker; busy: boolean; last: number };
+
+/** `kinds` picks the models to run. Leave out the face when a game does not need it: the hands get faster. */
+export async function cameraSource(video: HTMLVideoElement, kinds: Kind[], say: (s: string) => void): Promise<Source> {
+  if (!navigator.mediaDevices?.getUserMedia)
+    throw new Error('This browser is not offering a camera. Open the app on localhost or over https.');
+
+  say('Waiting for camera permission');
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' },
+  });
+
+  const trackers: Partial<Record<Kind, Tracker>> = {};
+  let pending: RawFrame = {}, hasPending = false, light: number | null = null, failure = '', stopped = false;
+  let mesh: Link[] = [], contour: Link[] = [];
+
+  const stop = () => {
+    stopped = true;
+    stream.getTracks().forEach((t) => t.stop());
+    video.srcObject = null;
+    Object.values(trackers).forEach((t) => t.worker.terminate());
+  };
+
+  const open = (kind: Kind) => new Promise<void>((resolve, reject) => {
+    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    const tracker: Tracker = (trackers[kind] = { worker, busy: true, last: -Infinity });
+    worker.onerror = (e) => reject(new Error(e.message || `The ${kind} tracker could not start`));
+    worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+      tracker.busy = false;
+      if ('ready' in data) { mesh = data.mesh; contour = data.contour; resolve(); return; }
+      if ('error' in data) { failure = data.error; reject(new Error(data.error)); return; }
+      light = data.light;
+      if ('hands' in data) pending.hands = { t: data.t, list: data.hands };
+      else pending.face = { t: data.t, data: data.face && { ...data.face, mesh, contour } };
+      hasPending = true;
+    };
+    worker.postMessage({ init: kind } satisfies ToWorker);
+  });
+
+  try {
+    say('Loading tracking models. The first start can take 20 seconds');
+    await Promise.all(kinds.map(open));
+    video.srcObject = stream;
+    await video.play();
+  } catch (e) {
+    stop();
+    throw e;
+  }
+
+  const send = async (kind: Kind, tracker: Tracker, t: number) => {
+    tracker.busy = true;
+    tracker.last = t;
+    const w = Math.min(WIDTH[kind], video.videoWidth), h = Math.round(w * video.videoHeight / video.videoWidth);
+    try {
+      const frame = await createImageBitmap(video, { resizeWidth: w, resizeHeight: h });
+      if (stopped) frame.close();
+      else tracker.worker.postMessage({ frame, t } satisfies ToWorker, [frame]);
+    } catch { tracker.busy = false; }   // the video was between frames; the next one will do
+  };
+
+  // Ask the browser for real camera frames. Firefox moves currentTime on every screen refresh, so that is only a fallback.
+  let lastTime = -1, frames = 0, fresh = false;
+  const exact = typeof video.requestVideoFrameCallback === 'function';
+  const onFrame = () => { fresh = true; if (!stopped) video.requestVideoFrameCallback(onFrame); };
+  if (exact) video.requestVideoFrameCallback(onFrame);
+  return {
+    kind: 'camera',
+    size: () => ({ w: video.videoWidth || 1280, h: video.videoHeight || 720 }),
+    stats: () => ({ frames, light }),
+    stop,
+    poll(now) {
+      if (failure) { const f = failure; failure = ''; throw new Error(f); }
+      if (!exact && video.currentTime !== lastTime) { lastTime = video.currentTime; fresh = true; }
+      if (fresh && video.readyState >= 2) {
+        fresh = false;
+        frames++;
+        const { hands, face } = trackers;
+        if (hands && !hands.busy) void send('hands', hands, now);
+        if (face && !face.busy && now - face.last >= FACE_GAP) void send('face', face, now);
+      }
+      if (!hasPending) return null;
+      const out = pending;
+      pending = {}; hasPending = false;
+      return out;
+    },
+  };
+}

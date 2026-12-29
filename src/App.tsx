@@ -1,0 +1,33 @@
+import { useEffect, useRef, useState } from 'react';
+import { Alchemy } from './alchemy/Alchemy';
+import { useFullScreenKey } from './components/FullScreen';
+import { Jarvis } from './components/Jarvis';
+import { Menu } from './components/Menu';
+import { Engine } from './engine';
+import { useStore } from './store';
+
+export function App() {
+  const video = useRef<HTMLVideoElement>(null), back = useRef<HTMLCanvasElement>(null), front = useRef<HTMLCanvasElement>(null);
+  const [engine, setEngine] = useState<Engine | null>(null);
+  const phase = useStore((s) => s.phase), source = useStore((s) => s.source), game = useStore((s) => s.game);
+
+  useEffect(() => {
+    const e = new Engine({ video: video.current!, back: back.current!, front: front.current! });
+    setEngine(e);
+    if (new URLSearchParams(location.search).has('demo')) e.start('jarvis', 'demo');
+    return () => e.destroy();
+  }, []);
+
+  useFullScreenKey();
+  const running = phase === 'running' && engine;
+  return (
+    <main className={`stage ${source ?? 'idle'} ${running ? game : ''}`}>
+      <video ref={video} playsInline muted aria-hidden="true" />
+      <div className="grade" />
+      <canvas ref={back} aria-hidden="true" />
+      {!running ? <Menu onStart={(g, input) => engine?.start(g, input)} />
+        : game === 'jarvis' ? <Jarvis engine={engine} /> : <Alchemy onExit={() => engine.stop()} />}
+      <canvas ref={front} className="front" aria-hidden="true" />
+    </main>
+  );
+}
