@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { FullScreenButton } from '../components/FullScreen';
 import { setHandler } from '../interaction';
 import { useStore } from '../store';
-import { glyph } from './glyphs';
-import { hint, isFinished, nameOf, score, TOTAL } from './rules';
+import { hasIcon, Icon } from './icons';
+import { glyphOf, hint, isFinished, nameOf, score, TOTAL } from './rules';
 import { Table, type News, type Piece } from './table';
 
-export function Alchemy({ onExit }: { onExit: () => void }) {
+export function Rustbloom({ onExit }: { onExit: () => void }) {
   const [table] = useState(() => new Table());
   const { pieces, found, news } = useSyncExternalStore(table.subscribe, table.get);
 
@@ -19,7 +19,7 @@ export function Alchemy({ onExit }: { onExit: () => void }) {
 
   return (
     <>
-      <div className="alchemy-table">
+      <div className="rustbloom-table">
         {pieces.length === 0 && <p className="empty">Pull an element off the shelf to begin.</p>}
         {pieces.map((p) => <Tile key={p.uid} piece={p} table={table} />)}
       </div>
@@ -31,7 +31,8 @@ export function Alchemy({ onExit }: { onExit: () => void }) {
 }
 
 function Glyph({ id }: { id: string }) {
-  const g = glyph(id), pair = [...new Intl.Segmenter().segment(g)].length > 1;
+  if (hasIcon(id)) return <Icon id={id} />;
+  const g = glyphOf(id), pair = [...new Intl.Segmenter().segment(g)].length > 1;
   return <span className={pair ? 'glyph pair' : 'glyph'} aria-hidden="true">{g}</span>;
 }
 
@@ -57,9 +58,9 @@ function TopStrip({ table, found, onExit }: { table: Table; found: Set<string>; 
   };
   const count = score(found), extras = found.size - count;
   return (
-    <header className="alchemy-top">
+    <header className="rustbloom-top">
       <button data-tap onClick={onExit}>Menu</button>
-      <h1>Alchemy</h1>
+      <h1>Rustbloom</h1>
       <p className="count"><b>{count}</b> of {TOTAL}{extras > 0 && `, plus ${extras} hidden`}</p>
       <span className="spacer" />
       <button data-tap onClick={help}>Hint</button>
@@ -106,7 +107,7 @@ function Announce({ news }: { news: News }) {
   const names = news.ids.map(nameOf).join(' and ');
   return (
     <div className={news.found ? 'announce found' : 'announce'} role="status">
-      {news.found && <span className="big" aria-hidden="true">{news.ids.map(glyph).join(' ')}</span>}
+      {news.found && <span className="big" aria-hidden="true">{news.ids.map((id) => <Glyph key={id} id={id} />)}</span>}
       <p>{news.note ?? names}</p>
       {news.found && <small>{news.ids.every(isFinished) ? 'New, and finished: it goes into nothing else' : 'New element'}</small>}
     </div>

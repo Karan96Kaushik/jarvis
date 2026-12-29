@@ -8,7 +8,7 @@ const GAMES: { id: Game; name: string; pitch: string; moves: [string, string][];
     other: 'demo', otherLabel: 'Watch the demo',
   },
   {
-    id: 'alchemy', name: 'ALCHEMY', pitch: 'Start with four elements. Find the other 588.',
+    id: 'rustbloom', name: 'RUSTBLOOM', pitch: 'Four things are left in a drowned city. Combine them and grow it back.',
     moves: [['Pinch and drag', 'Move an element'], ['Drop on another', 'Combine them'], ['Double pinch', 'Duplicate it'], ['Drop on the shelf', 'Put it away']],
     other: 'mouse', otherLabel: 'Play with a mouse',
   },

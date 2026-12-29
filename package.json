@@ -9,7 +9,8 @@
     "dev": "vite",
     "prebuild": "npm run wasm",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check": "node scripts/check-elements.mjs"
   },
   "dependencies": {
     "@fontsource-variable/martian-mono": "^6.0.2",

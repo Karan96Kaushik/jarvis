@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alchemy } from './alchemy/Alchemy';
+import { Rustbloom } from './rustbloom/Rustbloom';
 import { useFullScreenKey } from './components/FullScreen';
 import { Jarvis } from './components/Jarvis';
 import { Menu } from './components/Menu';
@@ -26,7 +26,7 @@ export function App() {
       <div className="grade" />
       <canvas ref={back} aria-hidden="true" />
       {!running ? <Menu onStart={(g, input) => engine?.start(g, input)} />
-        : game === 'jarvis' ? <Jarvis engine={engine} /> : <Alchemy onExit={() => engine.stop()} />}
+        : game === 'jarvis' ? <Jarvis engine={engine} /> : <Rustbloom onExit={() => engine.stop()} />}
       <canvas ref={front} className="front" aria-hidden="true" />
     </main>
   );

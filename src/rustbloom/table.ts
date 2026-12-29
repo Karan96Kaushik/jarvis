@@ -14,7 +14,7 @@ const CFG = {
   beside: 104,        // px between an element and its copy
   most: 60,           // tiles on the table at once
 };
-const KEY = 'alchemy.found.v1';
+const KEY = 'rustbloom.found.v1';
 
 export type Piece = { uid: number; id: string; x: number; y: number; fresh: boolean };
 export type News = { key: number; ids: string[]; found: boolean; note?: string };
@@ -138,7 +138,7 @@ export class Table implements Handler {
       piece = this.make(copyOf.id, copyOf);
       this.set({ pieces: [...this.view.pieces, piece] });
     }
-    if (!piece || this.heldPieces().has(piece)) return !!el?.closest('.alchemy-table');
+    if (!piece || this.heldPieces().has(piece)) return !!el?.closest('.rustbloom-table');
     this.hold(id, piece, at, copyOf);
     return true;
   }

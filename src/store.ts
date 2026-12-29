@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-export type Game = 'jarvis' | 'alchemy';
-/** 'demo' is the scripted JARVIS feed; 'mouse' is Alchemy without tracking. */
+export type Game = 'jarvis' | 'rustbloom';
+/** 'demo' is the scripted JARVIS feed; 'mouse' is Rustbloom without tracking. */
 export type Input = 'camera' | 'demo' | 'mouse';
 export type Phase = 'boot' | 'loading' | 'running';
 export type Telemetry = {

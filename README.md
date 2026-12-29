@@ -1,9 +1,9 @@
-# JARVIS and Alchemy
+# JARVIS and Rustbloom
 
 Two things to do with your hands in front of a webcam, chosen from the main menu:
 
 - **JARVIS**: a heads-up display with hand, head and eye tracking. The assistant and most panels are dummies.
-- **Alchemy**: combine four starting elements into 588 others. Uses hands only, so the face model is not loaded.
+- **Rustbloom**: combine rain, scrap, spark and spore to grow a drowned city back. Uses hands only, so the face model is not loaded.
 
 ```bash
 npm install
@@ -28,7 +28,7 @@ a key. Calibrate gaze again after switching, because the screen area changes.
 | `C` | Quick recentre, after you shift in your seat |
 | `R` | Reset panels |
 
-## Alchemy controls
+## Rustbloom controls
 
 | Do this | To |
 | --- | --- |
@@ -42,10 +42,9 @@ a key. Calibrate gaze again after switching, because the screen area changes.
 A mouse does the same, with a double click to duplicate. Progress is saved in the browser. Elements that go into no
 recipe are hidden from the shelf unless you press Show finished.
 
-The elements and recipes come from the [Little Alchemy wiki](https://little-alchemy.fandom.com/wiki/Elements_(Little_Alchemy_1)).
-Run `node scripts/import-elements.mjs` to refresh them. The wiki's intro says 589 elements but its tables list 592; the
-tables are used. Icons are emoji, not the original game's artwork. Little Alchemy belongs to its makers, so check the
-rights before sharing this outside the team.
+Rustbloom is an original game: 142 elements to find plus 3 hidden extras, all in `src/rustbloom/elements.ts`. After
+editing them, run `npm run check` to confirm everything can still be made. Icons are drawn for this app in
+`src/rustbloom/icons.tsx`; elements not drawn yet use emoji.
 
 ## Where things are
 
@@ -56,8 +55,8 @@ rights before sharing this outside the team.
 | `src/tracking/demo.ts` | Scripted stand-in for a person |
 | `src/tracking/process.ts` | Smoothing, prediction, pinch detection. Tuning values are at the top |
 | `src/tracking/gaze.ts`, `src/calibration.ts` | Gaze model and its calibration |
-| `src/alchemy/rules.ts`, `elements.json` | Alchemy recipes, with no screen code |
-| `src/alchemy/table.ts` | Alchemy play: drag, merge, double pinch, shelf. Tuning values are at the top |
+| `src/rustbloom/rules.ts`, `elements.json` | Rustbloom recipes, with no screen code |
+| `src/rustbloom/table.ts` | Rustbloom play: drag, merge, double pinch, shelf. Tuning values are at the top |
 | `src/interaction.ts` | Turns pinches and gaze into drags, taps and focus |
 | `src/overlay.ts` | Everything drawn on the canvas |
 | `src/components/panels.tsx` | The panels. Add one by wrapping content in `<Panel>` |
