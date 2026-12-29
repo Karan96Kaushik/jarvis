@@ -31,6 +31,7 @@ export class Engine {
   private wasPinched = [false, false];
   private warnedDark = false;
   private failed = false;
+  private attempt = 0;   // goes up when a start is cancelled, so a late camera is switched off again
   private detach: () => void;
 
   constructor(private stage: Stage) {
@@ -41,10 +42,12 @@ export class Engine {
 
   async start(game: Game, kind: Input) {
     if (get().phase === 'loading') return;
-    set({ phase: 'loading', game, error: '', message: '' });
+    set({ phase: 'loading', game, error: '', message: '', notice: '' });
+    const attempt = ++this.attempt;
     try {
       const next = kind === 'mouse' ? null : kind === 'demo' ? demoSource()
-        : await cameraSource(this.stage.video, game === 'jarvis' ? ['hands', 'face'] : ['hands'], (message) => set({ message }));
+        : await cameraSource(this.stage.video, game === 'jarvis' ? ['hands', 'face'] : ['hands'], (message) => { if (attempt === this.attempt) set({ message }); });
+      if (attempt !== this.attempt) { next?.stop(); return; }
       this.source?.stop();
       this.source = next;
       this.processor = new Processor();
@@ -53,17 +56,21 @@ export class Engine {
         ? 'Demo feed running. No camera in use.'
         : 'Good to see you. Look at the middle of the screen, then calibrate your gaze for best results.' });
     } catch (e) {
+      if (attempt !== this.attempt) return;
       console.error(e);
       set({ phase: 'boot', game: null, error: explain(e as Error) });
     }
   }
+
+  /** Gives up on a camera that is still starting. */
+  cancel() { if (get().phase !== 'loading') return; this.attempt++; set({ phase: 'boot', game: null, message: '' }); }
 
   stop() {
     this.source?.stop(); this.source = null;
     this.reset();
     interact(EMPTY);
     gaze(null, performance.now());
-    set({ phase: 'boot', game: null, source: null, error: '' });
+    set({ phase: 'boot', game: null, source: null, error: '', notice: '' });
   }
 
   recentre() { this.processor.recentre(); say('Recentring. Look at the middle of the screen.'); }
@@ -108,7 +115,7 @@ export class Engine {
           if (raw.face) { this.counts.face++; newFace = true; }
         }
       } catch (e) {
-        if (!this.failed) { this.failed = true; console.error(e); say('Tracking hit an error. Details are in the console.'); }
+        if (!this.failed) { this.failed = true; console.error(e); set({ notice: (e as Error).name === 'CameraLost' ? 'The camera has stopped. Check that it is plugged in and free, then start again.' : 'Hand tracking has stopped. Start again from the menu.' }); }
       }
       this.frame = this.processor.view(now);
       if (newFace) this.faceDirty = true;

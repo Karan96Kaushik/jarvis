@@ -1,6 +1,6 @@
 import type { Handler } from '../interaction';
 import { clamp, dist, mid, type Pt } from '../tracking/types';
-import { combine, ELEMENTS, STARTERS } from './rules';
+import { combine, ELEMENTS, score, STARTERS, TOTAL } from './rules';
 
 /** Values worth tuning. */
 const CFG = {
@@ -32,6 +32,9 @@ function load(): Set<string> {
   return new Set(STARTERS);
 }
 
+/** For the menu. */
+export const progress = () => ({ count: score(load()), total: TOTAL });
+
 /**
  * The game table. Pieces are plain objects whose elements are moved directly, so dragging never re-renders React;
  * React hears only when pieces come, go or are discovered.
@@ -55,11 +58,18 @@ export class Table implements Handler {
     if (el) { this.els.set(piece.uid, el); this.move(piece, piece); } else this.els.delete(piece.uid);
   }
 
-  /** Table area: everything left of the shelf and below the top strip. */
+  /** On an upright phone the shelf lies along the bottom, so it scrolls sideways and elements come out upwards. */
+  private flat = false;
+  /** Table area: everything clear of the shelf and below the top strip. */
   private area() {
-    const shelf = document.querySelector('.shelf')?.getBoundingClientRect();
-    return { left: 50, right: (shelf?.width ? shelf.left : innerWidth) - 50, top: 106, bottom: innerHeight - 56 };
+    const shelf = document.querySelector('.shelf')?.getBoundingClientRect(), strip = document.querySelector('.rustbloom-top')?.getBoundingClientRect();
+    this.flat = !!shelf && shelf.width > shelf.height;
+    return {
+      left: 50, right: (shelf?.width && !this.flat ? shelf.left : innerWidth) - 50,
+      top: Math.max(106, (strip?.bottom ?? 0) + 58), bottom: (shelf && this.flat ? shelf.top : innerHeight) - 56,
+    };
   }
+  private last = { left: 0, right: 0, top: 0, bottom: 0 };
   private inShelf(p: Pt) {
     const r = document.querySelector('.shelf')?.getBoundingClientRect();
     return !!r && p.x >= r.left && p.y >= r.top && p.y <= r.bottom;
@@ -73,7 +83,14 @@ export class Table implements Handler {
     const a = this.area();
     this.move(piece, { x: clamp(piece.x, a.left, Math.max(a.left, a.right)), y: clamp(piece.y, a.top, Math.max(a.top, a.bottom)) });
   }
-  refit = () => this.view.pieces.forEach((p) => this.keepIn(p));
+  /** After the window changes, everything keeps its place relative to the table instead of piling up at an edge. */
+  refit = () => {
+    const was = this.last, a = (this.last = this.area()), w = was.right - was.left, h = was.bottom - was.top;
+    for (const p of this.view.pieces) {
+      if (w > 0 && h > 0) { p.x = a.left + (p.x - was.left) / w * (a.right - a.left); p.y = a.top + (p.y - was.top) / h * (a.bottom - a.top); }
+      this.keepIn(p);
+    }
+  };
 
   private make(id: string, at: Pt, fresh = true): Piece { return { uid: this.next++, id, x: at.x, y: at.y, fresh }; }
   private full() {
@@ -86,9 +103,10 @@ export class Table implements Handler {
 
   /** Lay out the four starters. */
   deal() {
-    const a = this.area(), c = { x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 };
+    const a = (this.last = this.area()), c = { x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 };
+    const wide = a.right - a.left >= 390;   // one row if it fits, or two by two
     this.holds.clear();
-    this.set({ pieces: STARTERS.map((id, i) => this.make(id, { x: c.x + (i - 1.5) * 128, y: c.y })) });
+    this.set({ pieces: STARTERS.map((id, i) => this.make(id, wide ? { x: c.x + (i - 1.5) * 128, y: c.y } : { x: c.x + (i % 2 - .5) * 136, y: c.y + (Math.floor(i / 2) - .5) * 136 })) });
   }
   clear() { this.holds.clear(); this.set({ pieces: [] }); }
   forget() {
@@ -120,11 +138,12 @@ export class Table implements Handler {
   }
 
   grab(id: string, at: Pt, el: Element | null): boolean {
+    if (el?.closest('.help, .notice')) return false;
     const shelf = el?.closest('.shelf');
     if (shelf) {
       const list = shelf.querySelector('.tiles');
       this.holds.set(id, {
-        kind: 'shelf', id: el!.closest<HTMLElement>('[data-element]')?.dataset.element ?? null, from: at, top: list?.scrollTop ?? 0, mode: 'wait',
+        kind: 'shelf', id: el!.closest<HTMLElement>('[data-element]')?.dataset.element ?? null, from: at, top: (this.flat ? list?.scrollLeft : list?.scrollTop) ?? 0, mode: 'wait',
       });
       return true;
     }
@@ -152,7 +171,8 @@ export class Table implements Handler {
     const h = this.holds.get(id);
     if (!h) return;
     if (h.kind === 'shelf') {
-      const dx = h.from.x - at.x, dy = at.y - h.from.y;
+      // `dx` is the way out of the shelf, `dy` is along it.
+      const { flat } = this, dx = flat ? h.from.y - at.y : h.from.x - at.x, dy = flat ? at.x - h.from.x : at.y - h.from.y;
       if (h.id && dx > CFG.pull && (dx > Math.abs(dy) || !this.inShelf(at))) {
         if (this.full()) { this.holds.delete(id); return; }
         const piece = this.make(h.id, at);
@@ -164,7 +184,7 @@ export class Table implements Handler {
       }
       if (h.mode === 'wait' && Math.abs(dy) > 18) h.mode = 'scroll';
       const list = document.querySelector('.shelf .tiles');
-      if (h.mode === 'scroll' && list) list.scrollTop = h.top - dy;
+      if (h.mode === 'scroll' && list) { if (flat) list.scrollLeft = h.top - dy; else list.scrollTop = h.top - dy; }
       return;
     }
     if (!h.moved && dist(h.from, at) > CFG.still) h.moved = true;

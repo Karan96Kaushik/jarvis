@@ -23,7 +23,7 @@ export async function cameraSource(video: HTMLVideoElement, kinds: Kind[], say: 
   });
 
   const trackers: Partial<Record<Kind, Tracker>> = {};
-  let pending: RawFrame = {}, hasPending = false, light: number | null = null, failure = '', stopped = false;
+  let pending: RawFrame = {}, hasPending = false, light: number | null = null, failure: Error | null = null, stopped = false;
   let mesh: Link[] = [], contour: Link[] = [];
 
   const stop = () => {
@@ -40,7 +40,7 @@ export async function cameraSource(video: HTMLVideoElement, kinds: Kind[], say: 
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       tracker.busy = false;
       if ('ready' in data) { mesh = data.mesh; contour = data.contour; resolve(); return; }
-      if ('error' in data) { failure = data.error; reject(new Error(data.error)); return; }
+      if ('error' in data) { failure = new Error(data.error); reject(failure); return; }
       light = data.light;
       if ('hands' in data) pending.hands = { t: data.t, list: data.hands };
       else pending.face = { t: data.t, data: data.face && { ...data.face, mesh, contour } };
@@ -54,6 +54,8 @@ export async function cameraSource(video: HTMLVideoElement, kinds: Kind[], say: 
     await Promise.all(kinds.map(open));
     video.srcObject = stream;
     await video.play();
+    // Unplugged, or taken away by the browser or the system.
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => { failure = Object.assign(new Error('The camera stopped'), { name: 'CameraLost' }); });
   } catch (e) {
     stop();
     throw e;
@@ -81,7 +83,7 @@ export async function cameraSource(video: HTMLVideoElement, kinds: Kind[], say: 
     stats: () => ({ frames, light }),
     stop,
     poll(now) {
-      if (failure) { const f = failure; failure = ''; throw new Error(f); }
+      if (failure) { const f = failure; failure = null; throw f; }
       if (!exact && video.currentTime !== lastTime) { lastTime = video.currentTime; fresh = true; }
       if (fresh && video.readyState >= 2) {
         fresh = false;

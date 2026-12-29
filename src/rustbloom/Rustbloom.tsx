@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FullScreenButton } from '../components/FullScreen';
+import { Help, HelpButton, useHelp } from '../components/Help';
 import { setHandler } from '../interaction';
 import { useStore } from '../store';
 import { hasIcon, Icon } from './icons';
@@ -10,6 +11,7 @@ export function Rustbloom({ onExit }: { onExit: () => void }) {
   const [table] = useState(() => new Table());
   const { pieces, found, news } = useSyncExternalStore(table.subscribe, table.get);
 
+  const [help, setHelp] = useHelp();
   useEffect(() => {
     setHandler(table);
     table.deal();
@@ -23,9 +25,10 @@ export function Rustbloom({ onExit }: { onExit: () => void }) {
         {pieces.length === 0 && <p className="empty">Pull an element off the shelf to begin.</p>}
         {pieces.map((p) => <Tile key={p.uid} piece={p} table={table} />)}
       </div>
-      <TopStrip table={table} found={found} onExit={onExit} />
+      <TopStrip table={table} found={found} onExit={onExit} onHelp={() => setHelp(true)} />
       <Shelf table={table} found={found} />
       {news && <Announce key={news.key} news={news} />}
+      {help && <Help game="rustbloom" onClose={() => setHelp(false)}><StartOver table={table} onDone={() => setHelp(false)} /></Help>}
     </>
   );
 }
@@ -41,12 +44,22 @@ function Tile({ piece, table }: { piece: Piece; table: Table }) {
   return <div ref={ref} className="tile piece"><div><Glyph id={piece.id} /><b>{nameOf(piece.id)}</b></div></div>;
 }
 
-function TopStrip({ table, found, onExit }: { table: Table; found: Set<string>; onExit: () => void }) {
-  const source = useStore((s) => s.source), rate = useStore((s) => s.tel.handRate), light = useStore((s) => s.tel.light);
+/** Erases everything found, so it asks first. */
+function StartOver({ table, onDone }: { table: Table; onDone: () => void }) {
   const [sure, setSure] = useState(false);
-  const step = useRef({ key: '', n: 0 });
   useEffect(() => { if (sure) { const t = setTimeout(() => setSure(false), 4000); return () => clearTimeout(t); } }, [sure]);
+  return (
+    <div className="choice">
+      <h3>Progress</h3>
+      <div><button data-tap className={sure ? 'danger' : ''} onClick={() => { if (sure) { table.forget(); onDone(); } else setSure(true); }}>{sure ? 'Erase everything found?' : 'Start over'}</button></div>
+      <p>What you find is saved in this browser.</p>
+    </div>
+  );
+}
 
+function TopStrip({ table, found, onExit, onHelp }: { table: Table; found: Set<string>; onExit: () => void; onHelp: () => void }) {
+  const source = useStore((s) => s.source), rate = useStore((s) => s.tel.handRate), light = useStore((s) => s.tel.light);
+  const step = useRef({ key: '', n: 0 });
   const help = () => {
     const pair = hint(found);
     if (!pair) { table.say('Nothing left to find. You have made everything.'); return; }
@@ -61,15 +74,13 @@ function TopStrip({ table, found, onExit }: { table: Table; found: Set<string>; 
     <header className="rustbloom-top">
       <button data-tap onClick={onExit}>Menu</button>
       <h1>Rustbloom</h1>
-      <p className="count"><b>{count}</b> of {TOTAL}{extras > 0 && `, plus ${extras} hidden`}</p>
+      <div className="count"><p><b>{count}</b> of {TOTAL}{extras > 0 && <em>, plus {extras} hidden</em>}</p><i aria-hidden="true"><u style={{ transform: `scaleX(${count / TOTAL})` }} /></i></div>
       <span className="spacer" />
       <button data-tap onClick={help}>Hint</button>
-      <button data-tap onClick={() => table.clear()}>Clear table</button>
-      <button data-tap onClick={() => { if (sure) table.forget(); setSure(!sure); }}>{sure ? 'Erase all progress?' : 'Start over'}</button>
+      <button data-tap onClick={() => table.clear()}>Clear<em> table</em></button>
       <FullScreenButton onRefused={(why) => table.say(why)} />
-      <span className={source === 'camera' ? 'on' : 'sim'}>
-        {source === 'camera' ? `Hands ${rate}` : 'Mouse'}{light !== null && light < 60 ? ', too dark' : ''}
-      </span>
+      <HelpButton onOpen={onHelp} />
+      {source === 'camera' && <span className="on" title="Hand results a second">Hands {rate}/s{light !== null && light < 60 ? ', too dark' : ''}</span>}
     </header>
   );
 }

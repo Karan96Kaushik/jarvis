@@ -5,6 +5,8 @@ const RINGS = [
   { r: 54, className: 'r1', length: 120 }, { r: 44, className: 'r2', length: 100 }, { r: 33, className: 'r3', length: 90 },
 ];
 
+export const Rings = () => <div className="rings">{RINGS.map((c) => <svg key={c.r} className={c.className} viewBox="-60 -60 120 120"><circle r={c.r} pathLength={c.length} /></svg>)}</div>;
+
 /**
  * The assistant itself. Its replies are canned for now; see say() in store.ts.
  * Each ring is its own element so the browser can spin it without repainting.

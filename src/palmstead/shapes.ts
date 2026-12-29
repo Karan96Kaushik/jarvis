@@ -153,6 +153,12 @@ function road(i: number, x: number, z: number, k: number, city: City, emit: Emit
     else for (const t of [.12, .36]) box(dx * t, .025, dz * t, dx ? .12 : .012, .0025, dz ? .12 : .012, C.paint, SKIN.paint);
   });
   if (wet) { box(0, -.3, 0, .34, .3, .34, C.stone[1], SKIN.ashlar); return; }
+  // Traffic lights on two opposite corners of a junction, and bollards on the others.
+  if (arms > 2) for (const s of [-1, 1]) {
+    emit('tube', x + s * .345, .16 * k, z + s * .345, .012, .24 * k, .012, C.dark, 0, SKIN.metal); emit('box', x + s * .345, .29 * k, z + s * .345, .03, .07 * k, .03, '#26282a', 0, SKIN.gloss);
+    emit('box', x + s * .328, .308 * k, z + s * .345, .006, .014, .014, chance(i, 77) > .5 ? '#d8402c' : '#3a3f3c', 0, SKIN.gloss); emit('box', x + s * .328, .272 * k, z + s * .345, .006, .014, .014, chance(i, 77) > .5 ? '#3a3f3c' : '#4fc07a', 0, SKIN.gloss);
+    for (const t of [0, .07]) emit('tube', x + s * (.34 + t), .08 * k, z - s * (.41 - t), .014, .06 * k, .014, C.dark, 0, SKIN.metal);
+  }
   const along = joined[0] && joined[1] && arms === 2, down = joined[2] && joined[3] && arms === 2, c = (s: number) => chance(i, s);
   if (along || down) {
     const place = (a: number, side: number): [number, number] => (along ? [a, side] : [side, a]);
@@ -160,6 +166,12 @@ function road(i: number, x: number, z: number, k: number, city: City, emit: Emit
       if (c(81 + s) > .5) { const [a, b] = place((c(83 + s) - .5) * .5, s * .25); car(emit, x + a, z + b, .025, k, along ? Math.PI / 2 : 0, one(CARS, c(85 + s))); }
       if (c(87 + s) > .38) { const [a, b] = place(-.28, s * .405); box(a, .05, b, .085, .006, .085, '#6d5c4c', SKIN.soil); tree(emit, x + a, z + b, .05, .36 + c(89 + s) * .14, k, .45 + c(91 + s) * .4, c(93 + s)); }
     }
+    if (c(97) > .86) {   // a bus shelter: a glass back, a roof, a seat and a sign
+      const [a, b] = place(-.06, -.44), [ra, rb] = place(-.06, -.425), [sa, sb] = place(.13, -.36), long = (w: number, h: number, d: number): [number, number, number] => (along ? [w, h, d] : [d, h, w]);
+      box(a, .05, b - (along ? .02 : 0), ...long(.28, .16, .008), '#8fa3a6', SKIN.gloss); box(ra, .205, rb, ...long(.32, .014, .11), '#3a3e40', SKIN.metal); box(a, .085, b, ...long(.2, .01, .035), '#7d6650', SKIN.wood);
+      emit('tube', x + sa, .15 * k, z + sb, .01, .2 * k, .01, C.dark, 0, SKIN.metal); box(sa, .24, sb, ...long(.045, .045, .008), '#b5402f', SKIN.gloss);
+    }
+    if (c(96) > .55) { const [a, b] = place(.24, -.36); emit('tube', x + a, .078 * k, z + b, .036, .056 * k, .036, '#37453c', 0, SKIN.metal); }   // a litter bin
     if (c(95) > .5) { const [a, b] = place(.1, .44); box(a, .05, b, along ? .13 : .035, .03, along ? .035 : .13, '#7d6650', SKIN.wood); }
   }
   if (lamp(i)) { emit('tube', x + .37, .26 * k, z + .37, .014, .42 * k, .014, C.dark, 0, SKIN.metal); emit('box', x + .35, .47 * k, z + .37, .075, .018, .03, C.dark, 0, SKIN.metal); }

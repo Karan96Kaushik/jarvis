@@ -118,18 +118,20 @@ function stack(paint: ((s: Sheet) => void)[], w: number, h: number, grain: numbe
 
 /** What every surface knows about the city around it: how shut in it is, and how much street light reaches it. */
 export const MAP = 3;   // samples across a plot
-export type Shared = { night: { value: number }; around: { value: THREE.DataTexture }; across: number };
+/** `bounce` is sunlight already reflected once off streets, lawns and walls, baked whenever the city or the sun changes. `sunUp` is how strong that sun is. */
+export type Shared = { night: { value: number }; around: { value: THREE.DataTexture }; across: number; bounce: { value: THREE.DataTexture }; sunUp: { value: THREE.Color }; time: { value: number } };
 
 const VERTEX = `attribute float aSeed; varying float vSeed; varying vec3 vWorld; varying vec2 vAt; varying vec3 vFace;`;
-const COMMON = `uniform highp sampler2DArray skin, relief; uniform sampler2D around; uniform float night; varying float vSeed; varying vec3 vWorld; varying vec2 vAt; varying vec3 vFace; vec4 info; float shut; float street;
+const COMMON = `uniform highp sampler2DArray skin, relief; uniform sampler2D around, bounce; uniform vec3 sunUp; uniform float night; varying float vSeed; varying vec3 vWorld; varying vec2 vAt; varying vec3 vFace; vec4 info; float shut; float street; float wear; vec3 lit;
   float dice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float cloudy(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(dice(i), dice(i + vec2(1., 0.)), f.x), mix(dice(i + vec2(0., 1.)), dice(i + vec2(1., 1.)), f.x), f.y); }
   vec3 dent(vec3 p, vec3 n, float h) { vec3 a = dFdx(p), b = dFdy(p), r = cross(b, n), s = cross(n, a); float d = dot(a, r); vec3 g = sign(d) * (dFdx(h) * r + dFdy(h) * s); return normalize(abs(d) * n - g); }`;
 
 function material(kind: 'wall' | 'skin', maps: { colour: THREE.DataArrayTexture; info: THREE.DataArrayTexture }, shared: Shared) {
   const m = new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0 }), wall = kind === 'wall';
   m.customProgramCacheKey = () => `palmstead-${kind}`;   // or three.js would give both the same shader
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { skin: { value: maps.colour }, relief: { value: maps.info }, around: shared.around, night: shared.night });
+    Object.assign(s.uniforms, { skin: { value: maps.colour }, relief: { value: maps.info }, around: shared.around, night: shared.night, bounce: shared.bounce, sunUp: shared.sunUp });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX}`).replace('#include <begin_vertex>', `#include <begin_vertex>
       vSeed = aSeed; vFace = normal; vec4 wp = vec4(transformed, 1.); vec3 big = vec3(1.);
       #ifdef USE_INSTANCING
@@ -144,8 +146,12 @@ function material(kind: 'wall' | 'skin', maps: { colour: THREE.DataArrayTexture;
         diffuseColor.rgb = paint.rgb * mix(vec3(1.), vColor.rgb, paint.a);
         vec2 where = vWorld.xz / ${shared.across.toFixed(1)} + .5; vec4 near = texture2D(around, where);
         shut = clamp(1. - max(0., near.r * 12. - max(vWorld.y, 0.)) * .17, .34, 1.); if (vWorld.y < -.05) shut = 1.;
-        street = near.g * exp(-max(vWorld.y, 0.) * 1.9) * step(-.3, vWorld.y);`)
-      .replace('#include <roughnessmap_fragment>', wall ? 'float roughnessFactor = mix(.88, .17, info.r);' : `float roughnessFactor = layer == ${SKIN.gloss}. ? .28 : layer == ${SKIN.solar}. ? .25 : layer == ${SKIN.zinc}. || layer == ${SKIN.metal}. ? .52 : .93;`)
+        street = near.g * exp(-max(vWorld.y, 0.) * 1.9) * step(-.3, vWorld.y);
+        // Weathering that belongs to the place, not the picture, so no two copies of a wall match: patches, and grime near the ground.
+        wear = cloudy(vWorld.xz * 1.9 + vWorld.y * vec2(.7, 1.3)) * .65 + cloudy(vWorld.xz * 6.1 - vWorld.y * 2.3) * .35;
+        diffuseColor.rgb *= ${wall ? 'mix(1., .84 + wear * .24, 1. - info.r) * mix(.8, 1., smoothstep(.0, .2 + wear * .16, vWorld.y))' : '.88 + wear * .2'};
+        lit = texture2D(bounce, where).rgb * sunUp * (abs(vFace.y) > .7 ? (vFace.y > 0. ? .3 : 1.) : .75) * exp(-max(vWorld.y, 0.) * .75) * smoothstep(-6., 0., vWorld.y);`)
+      .replace('#include <roughnessmap_fragment>', wall ? 'float roughnessFactor = mix(.8 + wear * .18, .12 + wear * .14, info.r);' : `float roughnessFactor = layer == ${SKIN.asphalt}. ? .96 - .4 * smoothstep(.56, .8, wear) : layer == ${SKIN.gloss}. ? .28 : layer == ${SKIN.solar}. ? .25 : layer == ${SKIN.zinc}. || layer == ${SKIN.metal}. ? .52 : .93;`)
       .replace('#include <metalnessmap_fragment>', wall ? 'float metalnessFactor = info.r * .35;' : `float metalnessFactor = layer == ${SKIN.zinc}. ? .35 : layer == ${SKIN.metal}. ? .4 : 0.;`)
       .replace('#include <normal_fragment_maps>', `float fine = 1. - smoothstep(.004, .03, length(fwidth(vAt))); if (fine > 0.) normal = dent(-vViewPosition, normal, info.g * ${wall ? '.034' : '.014'} * fine);`)
       .replace('#include <emissivemap_fragment>', `
@@ -153,7 +159,9 @@ function material(kind: 'wall' | 'skin', maps: { colour: THREE.DataArrayTexture;
         ${wall ? `if (info.r > .02) { vec2 side = floor(vFace.xz * 1.4 + .5); float pane = floor(info.b * 16.), d = dice(vec2(vSeed * 7.13 + side.x * 3.1, pane + side.y * 5.7)); bool open_ = layer == ${WALL.shop}. || layer == ${WALL.cafe}. || layer == ${WALL.lobby}.;
           float on = open_ ? smoothstep(.12, .75, night) : step(1. - night * night * .36, d); vec3 lamp = mix(vec3(1., .42, .13), vec3(1., .64, .33), fract(d * 17.));
           totalEmissiveRadiance += info.r * on * lamp * (.16 + .42 * fract(d * 31.)) * (.5 + paint.r * 1.5) * (open_ ? 1.2 : 1.); }` : ''}`)
-      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= shut; reflectedLight.indirectSpecular *= shut; reflectedLight.directDiffuse *= .8 + .2 * shut;');
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= shut; reflectedLight.indirectDiffuse += lit * diffuseColor.rgb; reflectedLight.indirectSpecular *= shut; reflectedLight.directDiffuse *= .8 + .2 * shut;')
+      // The underside of the island sinks into the air below it.
+      .replace('#include <fog_fragment>', '#include <fog_fragment>\n#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(-1.5, -11., vWorld.y) * .5);\n#endif');
   };
   return m;
 }
@@ -170,13 +178,13 @@ export function leaves(shared: Shared) {
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const m = new THREE.MeshStandardMaterial({ map, alphaTest: .42, side: THREE.DoubleSide, roughness: .95, vertexColors: true });
   m.onBeforeCompile = (s) => {
-    s.uniforms.around = shared.around; s.uniforms.night = shared.night;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 wp = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nwp = instanceMatrix * wp;\n#endif\nvWorld = wp.xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D around; uniform float night; varying vec3 vWorld;')
+    Object.assign(s.uniforms, { around: shared.around, night: shared.night, time: shared.time, bounce: shared.bounce, sunUp: shared.sunUp });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time; varying vec3 vWorld;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 wp = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nwp = instanceMatrix * wp;\n#endif\nvWorld = wp.xyz;\n// Wind: gusts cross the island, and leaves move more towards the top and the outside.\nfloat gust = .5 + .5 * sin(time * .5 + vWorld.x * .22 + vWorld.z * .13); transformed.xz += vec2(sin(time * 1.7 + vWorld.x * 2.1 + vWorld.z), cos(time * 1.4 + vWorld.z * 2.3)) * (.012 + .04 * gust) * (position.y + .5) + sin(time * 5. + position.yx * 23.) * .008 * gust;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D around, bounce; uniform vec3 sunUp; uniform float night; varying vec3 vWorld;')
       // Both sides of a leaf are lit as part of the crown, not as separate cards.
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       .replace('#include <emissivemap_fragment>', `vec4 near = texture2D(around, vWorld.xz / ${shared.across.toFixed(1)} + .5); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .7, .4) * near.g * night * .8 * exp(-vWorld.y * 1.4);`)
-      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= clamp(1. - max(0., near.r * 12. - vWorld.y) * .14, .4, 1.);');
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= clamp(1. - max(0., near.r * 12. - vWorld.y) * .14, .4, 1.);\nreflectedLight.indirectDiffuse += texture2D(bounce, vWorld.xz / ACROSS + .5).rgb * sunUp * diffuseColor.rgb * .6 * exp(-max(vWorld.y, 0.) * .75);'.replace('ACROSS', shared.across.toFixed(1)));
   };
   return m;
 }

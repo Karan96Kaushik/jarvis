@@ -6,24 +6,28 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { clamp, type Pt } from '../tracking/types';
 import type { Tool } from './builder';
-import { GROUND, isBuilding, N, sides, xz, type Cell, type City } from './city';
+import { GROUND, isBuilding, N, xz, type Cell, type City } from './city';
 import { Puffs, Rings } from './effects';
+import { boats, Life } from './life';
+import { Occlusion } from './occlusion';
 import { plotAt, Rubble, type Host } from './rubble';
 import { leaves, MAP, palette, SKIN } from './materials';
-import { Batch, car, CARS, F, KINDS, lamp, pieces, px, SHAPES, tint, type Kind, type Part } from './shapes';
+import { Batch, F, KINDS, lamp, pieces, px, SHAPES, tint, type Kind, type Part } from './shapes';
 import { Scenery } from './sky';
+import { GpuClock } from '../gpu';
+import type { Quality } from '../quality';
 
 /** Values worth tuning. */
 const CFG = {
   spring: 190, damping: 13,   // how bouncily things grow
-  cars: 46,
+  cars: 46, people: 110, peoplePhone: 36,
   smash: 1.45,                // plots around a smash that are hit
   meteor: [2, 5],             // the same for a meteor, from a quick pinch to a long one
   charge: 1.5,                // seconds to charge a meteor fully
   fall: .8,                   // seconds a meteor takes to arrive
   twister: 1.25,
   near: 5.5, far: 46,           // camera distance limits
-  detail: 24,                 // plots from the camera beyond which grass is not drawn
+  detail: 31,                 // plots from the camera beyond which grass is not drawn
   slow: 21,                   // ms a frame; if the picture is slower than this, it is drawn less finely
 };
 const HALF = N / 2;
@@ -32,7 +36,6 @@ const rnd = (n: number) => (Math.random() - .5) * 2 * n;
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 type Shown = { cell: Cell; tall: number; speed: number; wait: number };
-type Car = { from: number; to: number; t: number; speed: number; colour: string };
 type Meteor = { x: number; z: number; r: number; t: number };
 export type Mark = { x: number; z: number; tool: Tool; r?: number; bad?: boolean };
 export type Place = { x: number; z: number; far: number; turn: number; tilt: number };
@@ -40,9 +43,9 @@ export type Held = { ground: THREE.Vector3; target: THREE.Vector3; far: number; 
 
 export class World implements Host {
   readonly scenery: Scenery;
-  private night = { value: .5 }; private around: THREE.DataTexture; private look: ReturnType<typeof palette>; private crowded = -1;
+  private night = { value: .5 }; private time = { value: 0 }; private sunUp = { value: new THREE.Color() }; private around: THREE.DataTexture; private bounce: THREE.DataTexture; private lastBake = 0; private sunBaked = -1; private cityBaked = -1; private look: ReturnType<typeof palette>; private crowded = -1;
   private gl: THREE.WebGLRenderer;
-  private composer: EffectComposer | null = null;
+  private composer: EffectComposer | null = null; private corners: Occlusion | null = null; private lens: ShaderPass | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(32, 1, .5, 200);
   private target = new THREE.Vector3(1.2, 0, 1.9);
@@ -57,30 +60,35 @@ export class World implements Host {
   private due: { t: number; cell: number; x: number; z: number; power: number; tip: boolean }[] = [];
   private meteors: Meteor[] = [];
   private twister: { x: number; z: number; tx: number; tz: number; on: boolean; power: number } | null = null;
-  private cars: Car[] = [];
+  private life: Life;
   private lamps: number[] = [];
   private wavefront: { x: number; z: number } | null = null;
   private wreck = Math.floor(performance.now()); private lastBreak = -1e9; private clock = 0;
   private shake = 0; private slow = 0; private last = 0; private lastShadow = 0; private version = -1;
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  private gaps = { sum: 0, n: 0, before: 0, done: false, back: () => {} }; private ratio: number; private glow = true;
+  private gaps: { sum: number; n: number; done: boolean; first: { mean: number; ratio: number; glow: boolean; corners: boolean } | null } = { sum: 0, n: 0, done: false, first: null }; private clockGpu: GpuClock; private ratio: number; private glow = true; private phone: boolean;
 
-  /** `rich` turns on the glow and finer drawing. It is off while the camera runs, to leave graphics time for hand tracking. A `phone` gets fewer clouds and coarser shadows. */
-  constructor(canvas: HTMLCanvasElement, private city: City, private rich: boolean, private phone = false) {
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: !rich, alpha: true, powerPreference: 'high-performance' });
+  /** `rich` turns on the glow and finer drawing. It is off while the camera runs, to leave graphics time for hand tracking. A `phone` gets fewer clouds and coarser shadows, and so does anyone who asks for Fast. */
+  constructor(canvas: HTMLCanvasElement, private city: City, private rich: boolean, touch = false, quality: Quality = 'auto') {
+    const phone = this.phone = touch || quality === 'fast', lens = rich && quality !== 'fast';
+    this.gaps.done = quality === 'best';
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: !lens, alpha: true, powerPreference: 'high-performance' });
+    this.clockGpu = new GpuClock(this.gl.getContext() as WebGL2RenderingContext);
     this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = THREE.PCFShadowMap; this.gl.shadowMap.autoUpdate = false;
     this.gl.toneMapping = THREE.AgXToneMapping; this.gl.toneMappingExposure = 1.5; this.gl.info.autoReset = false;
     this.ratio = Math.min(devicePixelRatio || 1, !rich ? 1 : phone ? 1.4 : 1.5);
     const { scene } = this, fine = rich && !phone;
     this.around = new THREE.DataTexture(new Uint8Array((N * MAP) ** 2 * 4), N * MAP, N * MAP); this.around.magFilter = this.around.minFilter = THREE.LinearFilter;
-    const shared = { night: this.night, around: { value: this.around }, across: N };
+    this.bounce = new THREE.DataTexture(new Uint8Array((N * MAP) ** 2 * 4), N * MAP, N * MAP); this.bounce.magFilter = this.bounce.minFilter = THREE.LinearFilter;
+    const shared = { night: this.night, around: { value: this.around }, across: N, bounce: { value: this.bounce }, sunUp: this.sunUp, time: this.calm ? { value: 0 } : this.time };
+    this.life = new Life(this.shown, { cars: CFG.cars, people: fine ? CFG.people : CFG.peoplePhone });
     this.look = palette(shared, fine);
     const { wall, skin } = this.look, leaf = leaves(shared), box = () => SHAPES.box(fine);
-    this.scenery = new Scenery(scene, this.gl, skin, box, this.night, fine, !rich ? 9 : phone ? 16 : 34);
+    this.scenery = new Scenery(scene, this.gl, skin, box, this.night, this.time, fine, !rich ? 9 : phone ? 16 : 34);
     const dress = (k: Kind) => (k === 'home' || k === 'mansard' ? wall : k === 'crown' || k === 'fir' ? leaf : skin);
     const batches = (most: Record<Kind, number>) => Object.fromEntries(KINDS.map((k) => [k, new Batch(SHAPES[k](fine), dress(k), most[k], scene)])) as Record<Kind, Batch>;
-    this.still = batches({ home: 6000, mansard: 420, box: 16000, cone: 1600, gable: 420, tube: 5200, ball: 50, crown: 3400, fir: 900 });
-    this.loose = batches({ home: 5000, mansard: 420, box: 8000, cone: 1200, gable: 420, tube: 2600, ball: 50, crown: 2200, fir: 700 });
+    this.still = batches({ home: 6000, mansard: 420, box: 20000, cone: 1600, gable: 420, tube: 6400, ball: 50, crown: 3400, fir: 900 });
+    this.loose = batches({ home: 5000, mansard: 420, box: 8000, cone: 1200, gable: 420, tube: 2600, ball: 200, crown: 2200, fir: 700 });
     this.tufts = new Batch(new THREE.ConeGeometry(.5, 1, 3), skin, 2400, scene, false);
     this.shade = new Batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blot(), transparent: true, depthWrite: false }), N * N, scene, false);
     this.shade.mesh.renderOrder = 1; this.shade.mesh.receiveShadow = false;
@@ -93,10 +101,12 @@ export class World implements Host {
       for (const m of [square, round]) { m.renderOrder = 6; m.visible = false; scene.add(m); }
       this.rings.push({ square, round });
     }
-    if (rich) {
-      const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 2 : 4 });
+    if (lens) {
+      const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 2 : 4, ...(phone ? {} : { depthTexture: new THREE.DepthTexture(4, 4) }) });
       this.composer = new EffectComposer(this.gl, target);
-      this.composer.addPass(new RenderPass(scene, this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), .1, .5, 1.1)); this.composer.addPass(new OutputPass()); this.composer.addPass(new ShaderPass(LENS));
+      this.composer.addPass(new RenderPass(scene, this.camera));
+      if (!phone) this.composer.addPass(this.corners = new Occlusion(this.camera));
+      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), .1, .5, 1.1)); this.composer.addPass(new OutputPass()); this.composer.addPass(this.lens = new ShaderPass(LENS)); this.lens.uniforms.dark.value = this.corners?.texture ?? null;
     }
     city.cells.forEach((c, i) => { if (c.use) this.shown.set(i, { cell: c, tall: c.level, speed: 0, wait: 0 }); });
     this.centre(); this.resize();
@@ -149,6 +159,7 @@ export class World implements Host {
   }
   /** With the sky off, whatever is behind the canvas shows through: the live camera. */
   set clear(on: boolean) { this.scenery.visible = !on; }
+  get clear() { return !this.scenery.visible; }
 
   /** The plot under a point on screen, or -1. Buildings count as in the way unless `through` is set. */
   pick(p: Pt, through: boolean): number {
@@ -224,6 +235,7 @@ export class World implements Host {
         tufts.add(px(x) + a - .5, h / 4, px(z) + (a * 31.7) % 1 - .5, .025, h / 2, .025, flower ? ['#c9b76a', '#c7a5a3', '#dcd8cc'][k % 3] : k % 2 ? '#6b7a45' : '#8b9158', a * 6, SKIN.hedge);
       }
     });
+    boats(this.city.cells, emit);
     KINDS.forEach((k) => still[k].done()); shade.done(); tufts.done();
     if (this.crowded !== this.city.version) { this.crowded = this.city.version; this.survey(); }
   }
@@ -242,6 +254,28 @@ export class World implements Host {
       for (let b = Math.max(0, Math.floor(lz) - 5); b < Math.min(W, lz + 6); b++) for (let a = Math.max(0, Math.floor(lx) - 5); a < Math.min(W, lx + 6); a++) { const at = (b * W + a) * 4 + 1; data[at] = Math.min(255, data[at] + 175 * Math.exp(-((a - lx) ** 2 + (b - lz) ** 2) / 4.5)); }
     }
     this.around.needsUpdate = true;
+  }
+
+  /**
+   * Bakes the light that sunlit streets, lawns and walls throw onto what is around them. Each spot on the map asks whether
+   * the sun reaches it past the buildings, takes on the colour of what is there, and is then spread to its neighbours.
+   */
+  private bake() {
+    const W = N * MAP, high = new Float32Array(W * W), light = [0, 1, 2].map(() => new Float32Array(W * W)), out = this.bounce.image.data as Uint8Array, { x, y, z } = V.copy(this.scenery.sun.position).normalize();
+    this.city.cells.forEach((c, i) => { if (!isBuilding(c.use)) return; const [cx, cz] = xz(i); for (let a = 0; a < MAP; a++) for (let b = 0; b < MAP; b++) high[(cz * MAP + b) * W + cx * MAP + a] = c.level * F; });
+    const flat = Math.max(Math.hypot(x, z), .001), sx = x / flat, sz = z / flat, rise = y / flat / MAP;
+    this.city.cells.forEach((c, i) => {
+      if (GROUND[i] === 'none') return;
+      const [cx, cz] = xz(i), hue = isBuilding(c.use) ? HUES.wall : c.use === 'road' ? HUES.road : GROUND[i] === 'water' ? HUES.water : HUES.lawn;
+      for (let b = 0; b < MAP; b++) for (let a = 0; a < MAP; a++) {
+        const px0 = cx * MAP + a, pz0 = cz * MAP + b, h = high[pz0 * W + px0]; let sunny = 1;
+        for (let s = 1; s < 26; s++) { const u = Math.round(px0 + sx * s), v = Math.round(pz0 + sz * s); if (u < 0 || v < 0 || u >= W || v >= W) break; if (high[v * W + u] > h + rise * s + .05) { sunny = 0; break; } }
+        for (let k = 0; k < 3; k++) light[k][pz0 * W + px0] = hue[k] * sunny;
+      }
+    });
+    for (const l of light) for (let pass = 0; pass < 2; pass++) for (const step of [1, W]) { const from = l.slice(); for (let i = 0; i < W * W; i++) { let s = 0; for (let d = -2; d <= 2; d++) s += from[i + d * step] ?? 0; l[i] = s / 5; } }
+    for (let i = 0; i < W * W; i++) { for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.min(255, light[k][i] * 255); out[i * 4 + 3] = 255; }
+    this.bounce.needsUpdate = true;
   }
 
   // Breaking
@@ -284,12 +318,9 @@ export class World implements Host {
       else if (d < r + 6 && s.wait <= 0) s.speed -= power * 1.3 * Math.max(0, 1 - (d - r) / 6);   // the rest just wobbles
     }
     this.rubble.kick(x, z, r + 1, power * .8);
-    this.cars = this.cars.filter((c) => {
-      const p = this.where(c), d = Math.hypot(p.x - x, p.z - z);
-      if (d > r + .6) return true;
-      const part = (y: number, sy: number, sz: number, colour: string): Part => ({ kind: 'box', x: p.x, y, z: p.z, sx: .16, sy, sz, colour, turn: p.turn, seed: SKIN.gloss });
+    this.life.scatter(x, z, r, (c) => {
+      const part = (y: number, sy: number, sz: number, colour: string): Part => ({ kind: 'box', x: c.x, y, z: c.z, sx: .16, sy, sz, colour, turn: c.a, seed: SKIN.gloss });
       this.rubble.burst([part(.12, .1, .32, c.colour), part(.2, .07, .16, '#2b2940')], -1, x, z, power * 1.3);
-      return false;
     });
   }
   smash(cell: number) {
@@ -401,25 +432,6 @@ export class World implements Host {
     this.flash.intensity *= Math.exp(-dt * 5);
   }
 
-  private where(c: Car) {
-    const [ax, az] = xz(c.from), [bx, bz] = xz(c.to), dx = bx - ax, dz = bz - az;
-    // Traffic keeps to the left.
-    return { x: px(ax) + dx * c.t + dz * .1, z: px(az) + dz * c.t - dx * .1, turn: Math.atan2(dx, dz), dx, dz };
-  }
-  private traffic(dt: number) {
-    const road = (i: number) => this.shown.get(i)?.cell.use === 'road' && this.shown.get(i)!.wait <= 0;
-    this.cars = this.cars.filter((c) => road(c.from) && road(c.to));
-    if (this.cars.length < CFG.cars && Math.random() < dt * 8) {
-      const roads = [...this.shown.keys()].filter(road), from = pick(roads), next = from === undefined ? [] : sides(from).filter(road);
-      if (next.length && this.cars.length < roads.length / 3) this.cars.push({ from, to: pick(next), t: 0, speed: .55 + Math.random() * .4, colour: pick(CARS) });
-    }
-    for (const c of this.cars) {
-      if ((c.t += dt * c.speed) >= 1) { const on = sides(c.to).filter((n) => road(n) && n !== c.from), from = c.from; c.from = c.to; c.to = on.length ? pick(on) : from; c.t %= 1; }
-      const p = this.where(c);
-      car((kind, x, y, z, sx, sy, sz, colour, turn, seed) => this.loose[kind].add(x, y, z, sx, sy, sz, colour, turn, seed), p.x, p.z, .026, 1, p.turn, c.colour);
-    }
-  }
-
   frame(now: number) {
     const gap = now - (this.last || now), real = Math.min(gap / 1000, .1);
     this.last = now;
@@ -430,10 +442,15 @@ export class World implements Host {
     const moving = this.grow(dt), changed = this.version !== this.city.version;
     if (changed || moving) { this.version = this.city.version; this.redraw(); }
     KINDS.forEach((k) => this.loose[k].start());
-    this.rubble.draw(this.loose); this.traffic(dt);
+    this.rubble.draw(this.loose);
+    const emit = (kind: Kind, x: number, y: number, z: number, sx: number, sy: number, sz: number, colour: string, turn = 0, seed = 0) => this.loose[kind].add(x, y, z, sx, sy, sz, colour, turn, seed), away = this.far * this.fit;
+    this.life.step(dt, emit, away); const beacons = this.life.cranes(emit, this.phone ? 1 : 3); this.tufts.mesh.visible = away < CFG.detail;
     KINDS.forEach((k) => this.loose[k].done());
 
     this.scenery.haze(this.far * this.fit); const relight = this.scenery.step(real), night = this.night.value;
+    this.scenery.sunUp(this.sunUp.value);
+    // The reflected light is baked again only after a change, and no more than four times a second.
+    if ((this.sunBaked !== this.scenery.sunVersion || this.cityBaked !== this.city.version) && now - this.lastBake > 250) { this.lastBake = now; this.sunBaked = this.scenery.sunVersion; this.cityBaked = this.city.version; this.bake(); }
     this.dust.light.value.copy(this.scenery.light); this.waves.step(dt);
     this.dust.step(dt, (write) => {
       this.scenery.drawClouds!(write);
@@ -446,7 +463,8 @@ export class World implements Host {
     this.fire.step(dt, (write) => {
       if (night < .3) return;
       for (const i of this.lamps) { const [x, z] = xz(i); write(px(x) + .33, .455, px(z) + .37, .2, tint('#ffc890'), night * .9); }
-      for (const c of this.cars) { const p = this.where(c); write(p.x + p.dx * .2, .07, p.z + p.dz * .2, .13, tint('#fff0d6'), night * .7); write(p.x - p.dx * .17, .07, p.z - p.dz * .17, .09, tint('#c8301f'), night * .8); }
+      for (const c of this.life.cars) { const dx = Math.sin(c.a), dz = Math.cos(c.a); write(c.x + dx * .2, .07, c.z + dz * .2, .13, tint('#fff0d6'), night * .7); write(c.x - dx * .17, .07, c.z - dz * .17, .09, tint('#c8301f'), night * .8); }
+      for (const [x, y, z] of beacons) write(x, y, z, .16, tint('#ff3a24'), night * (.35 + .65 * Math.max(0, Math.sin(this.clock * 2.4))));
     });
 
     this.clearRoofs(real);
@@ -456,29 +474,37 @@ export class World implements Host {
       this.shake *= Math.exp(-real * 5.5);
       const s = this.shake * this.far * .016; this.camera.position.x += rnd(s); this.camera.position.y += rnd(s); this.camera.position.z += rnd(s); this.camera.updateMatrixWorld();
     }
-    this.gl.info.reset();
+    if (this.lens) this.lens.uniforms.corners.value = this.corners?.enabled ? 1 : 0;
+    this.gl.info.reset(); this.clockGpu.begin();
     if (this.composer && this.glow) this.composer.render(); else this.gl.render(this.scene, this.camera);
+    this.clockGpu.end();
     this.aim();
     if (this.rich) this.adapt(gap);
   }
-  /** Draws less if the picture cannot keep up: on a phone the glow goes first, then sharpness. Goes back if that did not help. */
+  /**
+   * Draws less if the picture cannot keep up: the soft corner shadows go first, then the glow on a phone, then sharpness.
+   * A slow picture is not always the graphics card's fault: some screens and power settings only show 30 a second. Where the
+   * browser lets the card be timed, that settles it. Elsewhere, everything goes back if none of it helped.
+   */
   private adapt(gap: number) {
     const g = this.gaps;
     if (g.done || gap <= 0 || gap > 200 || document.hidden) return;
     g.sum += gap;
     if (++g.n < 90) return;
-    const mean = g.sum / g.n; g.sum = g.n = 0;
-    if (g.before && mean > g.before * .93) { g.back(); g.done = true; this.resize(); return; }
-    g.before = 0;
-    if (mean < CFG.slow) return;
-    const { ratio, glow } = this;
-    if (this.phone && glow) this.glow = false; else if (ratio * .8 >= .7) this.ratio = ratio * .8; else { g.done = true; return; }
-    g.before = mean; g.back = () => { this.ratio = ratio; this.glow = glow; };
+    const mean = g.sum / g.n, { ms } = this.clockGpu; g.sum = g.n = 0;
+    if (mean < CFG.slow) { g.first = null; return; }
+    if (ms !== null && ms < mean * .8) return;
+    g.first ??= { mean, ratio: this.ratio, glow: this.glow, corners: !!this.corners?.enabled };
+    if (this.corners?.enabled) this.corners.enabled = false; else if (this.phone && this.glow) this.glow = false; else if (this.ratio * .8 >= .7) this.ratio *= .8;
+    else {
+      const { first } = g; g.done = true;
+      if (mean > first.mean * .93) { this.ratio = first.ratio; this.glow = first.glow; if (this.corners) this.corners.enabled = first.corners; }
+    }
     this.resize();
   }
 
   /** For the debug panel and testing. */
-  load() { const { calls, triangles } = this.gl.info.render; return { calls, triangles, bits: this.rubble.bits.length, falling: this.rubble.falls.length, ratio: this.ratio, glow: !!this.composer && this.glow }; }
+  load() { const { calls, triangles } = this.gl.info.render; return { calls, triangles, bits: this.rubble.bits.length, falling: this.rubble.falls.length, ratio: this.ratio, glow: !!this.composer && this.glow, corners: !!this.composer && this.glow && !!this.corners?.enabled, gpu: this.clockGpu.text }; }
 
   dispose() {
     this.scene.traverse((o) => {
@@ -487,12 +513,15 @@ export class World implements Host {
       for (const m of [o.material].flat() as THREE.MeshLambertMaterial[]) { m.map?.dispose(); m.emissiveMap?.dispose(); (m as unknown as THREE.ShaderMaterial).uniforms?.map?.value?.dispose?.(); m.dispose(); }
       if (o instanceof THREE.InstancedMesh) o.dispose();
     });
-    this.composer?.passes.forEach((p) => p.dispose()); this.composer?.dispose(); this.look.dispose(); this.around.dispose(); this.scenery.dispose();
+    this.composer?.passes.forEach((p) => p.dispose()); this.composer?.dispose(); this.look.dispose(); this.around.dispose(); this.bounce.dispose(); this.scenery.dispose();
     this.scenery.sun.shadow.map?.dispose();
     this.gl.dispose();
   }
 }
 
+const V = new THREE.Vector3();
+/** How much light each kind of ground sends back, by colour. */
+const HUES = { wall: [.62, .53, .42], road: [.24, .23, .22], lawn: [.2, .24, .1], water: [.05, .07, .07] };
 const plotLand = (i: number) => GROUND[i] === 'land';
 const jog = (p: { x: number; y: number; z: number }, by: number) => ({ x: p.x + rnd(by), y: p.y + rnd(by), z: p.z + rnd(by) });
 /** A soft dark patch, so buildings sit on the ground instead of floating above it. */
@@ -505,10 +534,12 @@ function blot() {
 
 /** The camera's own character: a shallow focus that makes the city read as a model, a little contrast, darker corners. */
 const LENS = {
-  uniforms: { tDiffuse: { value: null }, size: { value: new THREE.Vector2(1, 1) } },
+  uniforms: { tDiffuse: { value: null }, dark: { value: null }, corners: { value: 0 }, size: { value: new THREE.Vector2(1, 1) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec2 px = 1. / vec2(textureSize(tDiffuse, 0)); vec3 c = texture2D(tDiffuse, vUv).rgb;
+  fragmentShader: `uniform sampler2D tDiffuse, dark; uniform float corners; varying vec2 vUv; void main() { vec2 px = 1. / vec2(textureSize(tDiffuse, 0)); vec3 c = texture2D(tDiffuse, vUv).rgb;
     float soft = smoothstep(.27, .52, abs(vUv.y - .5)) * 3.2; if (soft > .05) { vec3 s = c; for (int i = 0; i < 12; i++) { float a = float(i) * 2.399, r = sqrt((float(i) + .5) / 12.) * soft; s += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * r * px).rgb; } c = s / 13.; }
+    // Sunlit surfaces lose less: this stands in for missing sky light, not for shadow.
+    if (corners > .5) c *= mix(pow(texture2D(dark, vUv).r, .7), 1., smoothstep(.45, 1., dot(c, vec3(.2126, .7152, .0722))) * .6);
     c = mix(c, c * c * (3. - 2. * c), .42); float g = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(g), c, 1.12);
     vec2 v = vUv - .5; c *= 1. - dot(v, v) * .42; gl_FragColor = vec4(c, 1.); }`,
 };

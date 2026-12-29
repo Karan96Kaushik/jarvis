@@ -3,12 +3,14 @@ import { Rustbloom } from './rustbloom/Rustbloom';
 import { useFullScreenKey } from './components/FullScreen';
 import { Jarvis } from './components/Jarvis';
 import { Menu } from './components/Menu';
+import { Notice, Safety, Waiting } from './components/Safety';
 import { Engine } from './engine';
-import { useStore } from './store';
+import { useStore, type Game } from './store';
 
 /** Loaded only when chosen, because the 3D engine is large. */
 const Palmstead = lazy(() => import('./palmstead/Palmstead'));
 const Wrecklight = lazy(() => import('./wrecklight/Wrecklight'));
+const NAMES: Record<Game, string> = { jarvis: 'JARVIS', rustbloom: 'Rustbloom', palmstead: 'Palmstead', wrecklight: 'Wrecklight' };
 
 export function App() {
   const video = useRef<HTMLVideoElement>(null), back = useRef<HTMLCanvasElement>(null), front = useRef<HTMLCanvasElement>(null);
@@ -23,15 +25,22 @@ export function App() {
   }, []);
 
   useFullScreenKey();
-  const running = phase === 'running' && engine;
+  const running = phase === 'running' && !!engine && !!game, exit = () => engine?.stop();
+  useEffect(() => { document.title = running ? NAMES[game] : 'Hands on: JARVIS, Rustbloom, Palmstead, Wrecklight'; }, [running, game]);
   return (
     <main className={`stage ${source ?? 'idle'} ${running ? game : ''}`}>
       <video ref={video} playsInline muted aria-hidden="true" />
       <div className="grade" />
       <canvas ref={back} aria-hidden="true" />
-      {!running ? <Menu onStart={(g, input) => engine?.start(g, input)} />
-        : game === 'jarvis' ? <Jarvis engine={engine} />
-        : game === 'palmstead' ? <Suspense fallback={null}><Palmstead onExit={() => engine.stop()} /></Suspense> : game === 'wrecklight' ? <Suspense fallback={null}><Wrecklight onExit={() => engine.stop()} /></Suspense> : <Rustbloom onExit={() => engine.stop()} />}
+      {!running ? <Menu onStart={(g, input) => engine?.start(g, input)} onCancel={() => engine?.cancel()} /> : (
+        <Safety key={game} onExit={exit}>
+          <Suspense fallback={<Waiting name={NAMES[game]} />}>
+            {game === 'jarvis' ? <Jarvis engine={engine} /> : game === 'palmstead' ? <Palmstead onExit={exit} />
+              : game === 'wrecklight' ? <Wrecklight onExit={exit} /> : <Rustbloom onExit={exit} />}
+          </Suspense>
+          <Notice onExit={exit} />
+        </Safety>
+      )}
       <canvas ref={front} className="front" aria-hidden="true" />
     </main>
   );

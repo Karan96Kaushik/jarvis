@@ -11,13 +11,15 @@ export type Telemetry = {
 };
 type State = {
   phase: Phase; game: Game | null; source: Input | null; message: string; error: string;
+  /** Something went wrong while playing. Shown over any game. */
+  notice: string;
   line: string; toggles: Record<string, boolean>; tel: Telemetry;
   /** The calibration dot, in fractions of the screen. Null when not calibrating. */
   dot: { x: number; y: number; n: number } | null;
 };
 
 let state: State = {
-  phase: 'boot', game: null, source: null, message: '', error: '', line: '', toggles: {}, dot: null,
+  phase: 'boot', game: null, source: null, message: '', error: '', notice: '', line: '', toggles: {}, dot: null,
   tel: {
     handRate: 0, handDelay: 0, eyeRate: 0, camRate: 0, light: null, hands: 0, pinches: 0, face: false, centring: false, yaw: 0, pitch: 0, roll: 0,
     eyeRight: 0, eyeLeft: 0, gazeX: .5, gazeY: .5, smile: 0, jaw: 0, blinks: 0,

@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { FullScreenButton } from '../components/FullScreen';
+import { Help, HelpButton, QualityChoice, useHelp } from '../components/Help';
 import { setHandler, TOUCH } from '../interaction';
+import { loadQuality, saveQuality, type Quality } from '../quality';
 import { get, useStore } from '../store';
 import { Builder, TOOLS, type Tool } from './builder';
 import { TALLEST } from './city';
 import type { Pose } from './poses';
+import { RoomLight } from './room';
 import { World } from './world';
 
+const ROOM_GAP = 700;    // ms between looks at the room's light
+const DAY_KEY = 'palmstead.day.v1';
 const CAMERA_GAP = 24;   // ms between pictures while the camera runs, leaving graphics time for hand tracking
 
 export default function Palmstead({ onExit }: { onExit: () => void }) {
@@ -15,17 +20,20 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
   const source = useStore((s) => s.source);
   const canvas = useRef<HTMLCanvasElement>(null), label = useRef<HTMLParagraphElement>(null);
   const debug = useRef<HTMLPreElement>(null), signs = useRef<HTMLParagraphElement>(null), view3d = useRef<World | null>(null);
+  const [help, setHelp] = useHelp(), [quality, setQuality] = useState<Quality>(loadQuality);
+  const [passing, setPassing] = useState(() => { try { return localStorage.getItem(DAY_KEY) === 'on'; } catch { return false; } });
   const [failed, setFailed] = useState(false), [debugging, setDebugging] = useState(false), [overCamera, setOverCamera] = useState(source === 'camera');
 
   useEffect(() => {
     const view = canvas.current!, camera = source === 'camera';
     let world: World;
-    try { world = new World(view, builder.city, !camera, TOUCH); } catch (e) { console.error(e); setFailed(true); return; }
+    try { world = new World(view, builder.city, !camera, TOUCH, quality); } catch (e) { console.error(e); setFailed(true); return; }
     view3d.current = world;
     builder.attach(world, camera); setHandler(builder);
     if (TOUCH && !camera) builder.say('One finger builds. Two fingers move, zoom and turn.');
     if (import.meta.env.DEV) Object.assign(window, { palmstead: { builder, world } });   // for testing in the console
 
+    const room = camera ? new RoomLight(document.querySelector<HTMLVideoElement>('.stage > video')!) : null; let looked = 0;
     let drawn = 0, frames = 0, spent = 0, counted = performance.now(), turning: { x: number; y: number } | null = null;
     builder.frame = (now) => {
       if (camera && now - drawn < CAMERA_GAP) return;
@@ -33,6 +41,7 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
       builder.tick(now);
       const raised = builder.raising();
       const began = performance.now();
+      if (room && world.clear && now - looked > ROOM_GAP) { looked = now; world.scenery.match(room.read()); }
       world.mark(builder.marks()); world.frame(now);
       frames++; spent += performance.now() - began;
       if (now - counted > 500) {
@@ -81,26 +90,33 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
       view.removeEventListener('pointerleave', leave); view.removeEventListener('contextmenu', menu); view.removeEventListener('wheel', wheel);
       removeEventListener('resize', resize); removeEventListener('keydown', keys); removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', hide);
     };
-  }, [builder, source]);
-  useEffect(() => { if (view3d.current) view3d.current.clear = overCamera; }, [overCamera, source]);
+  }, [builder, source, quality]);
+  useEffect(() => { const w = view3d.current; if (!w) return; w.clear = overCamera; if (!overCamera) w.scenery.match(null); }, [overCamera, source, quality]);
+  useEffect(() => {
+    if (view3d.current) view3d.current.scenery.running = passing && !overCamera;
+    try { localStorage.setItem(DAY_KEY, passing ? 'on' : 'off'); } catch { /* private window */ }
+  }, [passing, overCamera, source, quality]);
 
   const chosen = TOOLS.find((t) => t.id === tool)!, camera = source === 'camera';
   const button = (t: (typeof TOOLS)[number]) => (
-    <button key={t.id} data-tap aria-pressed={tool === t.id} onClick={() => builder.pick(t.id)}>
+    <button key={t.id} data-tap title={`${t.name} (${TOOLS.indexOf(t) + 1})`} aria-pressed={tool === t.id} onClick={() => builder.pick(t.id)}>
       <Icon tool={t.id} />{camera && t.sign && <Sign pose={t.sign} />}<b>{t.name}</b>
     </button>
   );
   return (
     <>
-      <canvas ref={canvas} className="palmstead-view" aria-label="Your city" />
+      <canvas key={quality} ref={canvas} className="palmstead-view" aria-label="Your city" />
       <p ref={label} className="floors" hidden />
       <header className="palmstead-top">
         <button data-tap onClick={onExit}>Menu</button>
         <span className="spacer" />
         {camera && <button data-tap aria-pressed={overCamera} onClick={() => setOverCamera(!overCamera)}>{overCamera ? 'Hide camera' : 'Show camera'}</button>}
-        {camera ? <button data-tap onClick={() => builder.placeAgain()}>Move city</button> : <button data-tap onClick={() => builder.centre()}>Reset view</button>}
-        <button data-tap onClick={() => builder.nextSky()}>Change sky</button>
+        {camera ? <button data-tap onClick={() => builder.placeAgain()}>Move<em> city</em></button> : <button data-tap onClick={() => builder.centre()}>Reset<em> view</em></button>}
+        {/* Over the camera the city takes its light from the room instead. */}
+        {!overCamera && <button data-tap onClick={() => { setPassing(false); builder.nextSky(); }}><em>Change </em>sky</button>}
+        {!overCamera && <button data-tap aria-pressed={passing} title="Let a day go by, about four minutes long" onClick={() => setPassing(!passing)}><em>Pass </em>time</button>}
         <FullScreenButton onRefused={(why) => builder.say(why)} />
+        <HelpButton onOpen={() => setHelp(true)} />
         {camera && <Feed />}
       </header>
       {source === 'camera' && <p ref={signs} className="signs" />}
@@ -120,16 +136,17 @@ export default function Palmstead({ onExit }: { onExit: () => void }) {
           <button data-tap className="big undo" onClick={() => builder.undo()}>Undo</button>
         </div>
       </footer>
+      {help && <Help game="palmstead" onClose={() => setHelp(false)}><QualityChoice value={quality} onChange={(q) => { saveQuality(q); setQuality(q); }} /></Help>}
       {news && <div key={news.key} className="announce" role="status"><p>{news.text}</p></div>}
     </>
   );
 }
 
 function report(builder: Builder, world: World, fps: number, cost: number) {
-  const { tel, source } = get(), { calls, triangles, bits, falling, ratio } = world.load();
+  const { tel, source } = get(), { calls, triangles, bits, falling, ratio, glow, corners, gpu } = world.load();
   const hand = (id: 0 | 1) => builder.signOf(`hand${id}`) ?? 'not seen';
   return [
-    `Picture   ${fps.toFixed(0)} fps, ${cost.toFixed(1)} ms each`, `Drawing   ${calls} calls, ${triangles.toLocaleString('en-GB')} triangles, sharpness ${ratio.toFixed(2)}`, `Rubble    ${bits} pieces, ${falling} toppling`,
+    `Picture   ${fps.toFixed(0)} fps, ${cost.toFixed(1)} ms of processor each`, `Graphics  ${gpu}`, `Effects   ${[glow && 'glow', corners && 'corner shadows'].filter(Boolean).join(', ') || 'none'}`, `Drawing   ${calls} calls, ${triangles.toLocaleString('en-GB')} triangles, sharpness ${ratio.toFixed(2)}`, `Rubble    ${bits} pieces, ${falling} toppling`,
     ...(source === 'camera' ? [`Camera    ${tel.camRate} fps, brightness ${Math.round(tel.light ?? 0)}`, `Tracking  ${tel.hands} hands, ${tel.handRate} a second, ${tel.handDelay} ms late`, `Left      ${hand(0)}`, `Right     ${hand(1)}`] : []),
     `Now       ${builder.doing()}`,
   ].join('\n');
@@ -149,7 +166,7 @@ function Feed() {
   const source = useStore((s) => s.source), rate = useStore((s) => s.tel.handRate), light = useStore((s) => s.tel.light);
   return (
     <span className={source === 'camera' ? 'on' : 'sim'}>
-      {source === 'camera' ? `Hands ${rate}` : 'Mouse'}{light !== null && light < 60 ? ', too dark' : ''}
+      {source === 'camera' ? `Hands ${rate}/s` : 'Mouse'}{light !== null && light < 60 ? ', too dark' : ''}
     </span>
   );
 }

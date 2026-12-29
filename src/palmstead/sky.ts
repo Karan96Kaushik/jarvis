@@ -4,6 +4,7 @@ import type { Puffs } from './effects';
 import { SKIN } from './materials';
 import { Batch, px, tint } from './shapes';
 
+const V = new THREE.Vector3();
 type Mood = { name: string; top: string; mid: string; low: string; sun: string; bright: number; from: [number, number, number]; sky: string; ground: string; fill: number; cloud: string; night: number };
 export const MOODS: Mood[] = [
   { name: 'Golden hour', top: '#7189a3', mid: '#cdb596', low: '#ecbb82', sun: '#ffbd7c', bright: 7.2, from: [-25, 12.5, 13], sky: '#c2c3c8', ground: '#8a745e', fill: .62, cloud: '#f0d6b8', night: .3 },
@@ -12,21 +13,50 @@ export const MOODS: Mood[] = [
   { name: 'Midday', top: '#5f87ad', mid: '#a9c0cd', low: '#d3dad8', sun: '#fff1dc', bright: 4.8, from: [-14, 27, 16], sky: '#c3d7ea', ground: '#8c8474', fill: 1, cloud: '#f1f0ec', night: 0 },
 ];
 
+/** One whole day, for when time is left to run: when each look is reached, as a share of the day. The sun and the moon change places while neither gives any light. */
+const like = (n: number, change: Partial<Mood>): Mood => ({ ...MOODS[n], ...change });
+const DAWN = like(2, { top: '#5f7390', mid: '#c4a596', low: '#e6b390', sun: '#ffb184', bright: 2.2, from: [27, 6, 12], fill: .62, cloud: '#e5c4b2', night: .4 });
+const DUSK = like(0, { top: '#3f4f6e', mid: '#8b7c88', low: '#cf906f', sun: '#ff8d55', bright: 1.6, from: [-27, 5.5, 12], fill: .55, cloud: '#b08f92', night: .72 });
+const DAY: [number, Mood][] = [
+  [0, DAWN], [.14, MOODS[2]], [.36, MOODS[3]], [.56, MOODS[0]], [.67, DUSK], [.71, { ...DUSK, bright: 0, night: .9 }], [.72, like(1, { bright: 0 })], [.77, MOODS[1]], [.92, MOODS[1]], [.96, like(1, { bright: 0, night: .8 })], [.97, { ...DAWN, bright: 0, night: .7 }], [1, DAWN],
+];
+const DAY_LENGTH = 240;   // seconds
+const START = [.56, .84, .14, .36];   // where each look falls in the day
+const A = new THREE.Color(), B = new THREE.Color(), mix = (a: string, b: string, k: number) => `#${A.set(a).lerp(B.set(b), k).getHexString()}`;
+function moment(t: number): Mood {
+  const n = Math.max(1, DAY.findIndex(([at]) => at >= t)), [t0, a] = DAY[n - 1], [t1, b] = DAY[n], k = (t - t0) / (t1 - t0), num = (x: number, y: number) => x + (y - x) * k;
+  return {
+    name: '', top: mix(a.top, b.top, k), mid: mix(a.mid, b.mid, k), low: mix(a.low, b.low, k), sun: mix(a.sun, b.sun, k), sky: mix(a.sky, b.sky, k), ground: mix(a.ground, b.ground, k), cloud: mix(a.cloud, b.cloud, k),
+    bright: num(a.bright, b.bright), fill: num(a.fill, b.fill), night: num(a.night, b.night), from: [num(a.from[0], b.from[0]), num(a.from[1], b.from[1]), num(a.from[2], b.from[2])],
+  };
+}
+
+/** What the camera sees of the room: average colour, brightness 0 to 1, and which side the light comes from, -1 to 1. */
+export type Room = { r: number; g: number; b: number; level: number; side: number };
+function roomMood({ r, g, b, level, side }: Room): Mood {
+  const most = Math.max(r, g, b, 1), c = new THREE.Color().setRGB(r / most, g / most, b / most, THREE.SRGBColorSpace), white = new THREE.Color('#fff'), hex = (k: number, dim: number) => `#${c.clone().lerp(white, k).multiplyScalar(dim).getHexString()}`, dim = .18 + level * .8;
+  return { name: '', top: hex(.35, dim), mid: hex(.25, dim), low: hex(.1, dim * .8), sun: hex(.45, 1), bright: .7 + level * 6, from: [side * 24, 20, 15], sky: hex(.4, 1), ground: hex(0, .55), fill: .35 + level * .9, cloud: hex(.5, 1), night: Math.max(0, 1 - level * 3.2) };
+}
+
 /** Sky, sun, clouds, water and the island itself: everything that is there before anything is built. */
 export class Scenery {
   readonly sun = new THREE.DirectionalLight('#fff', 3);
   mood = 0;
+  /** Time of day, 0 to 1, while it is running; null while the sky stays put. */
+  private hour: number | null = null; private room: Room | null = null; private wanted: Mood = MOODS[0];
+  /** Goes up when the sun has moved enough to bake its reflected light again. */
+  sunVersion = 0; private baked = new THREE.Vector3();
   private hemi = new THREE.HemisphereLight('#fff', '#888', 1.5);
   private dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private now = { top: new THREE.Color(), mid: new THREE.Color(), low: new THREE.Color(), cloud: new THREE.Color(), from: new THREE.Vector3() };
-  private time = { value: 0 }; private bright = { value: new THREE.Color() };
+  private bright = { value: new THREE.Color() };
   private clouds: { x: number; y: number; z: number; size: number; speed: number; puffs: [number, number, number, number, number][] }[] = [];
   private grass: Batch; private land: number[] = []; private heat = new Float32Array(N * N); private warm = false; private cooled = 0;
   private drift: { mesh: THREE.Object3D; x: number; y: number; z: number; r: number; a: number; speed: number }[] = [];
   private falls: [number, number, number, number][] = [];
-  private changing = 1; private light3: THREE.PMREMGenerator; private env: THREE.WebGLRenderTarget | null = null; private relit = 0; private seeing = true;
+  private changing = 1; private light3: THREE.PMREMGenerator; private env: THREE.WebGLRenderTarget | null = null; private relit = 0; private sinceLit = 0; private seeing = true;
 
-  constructor(private scene: THREE.Scene, gl: THREE.WebGLRenderer, skin: THREE.Material, cube: () => THREE.BufferGeometry, readonly night: { value: number }, fine: boolean, clouds: number) {
+  constructor(private scene: THREE.Scene, gl: THREE.WebGLRenderer, skin: THREE.Material, cube: () => THREE.BufferGeometry, readonly night: { value: number }, private time: { value: number }, fine: boolean, clouds: number) {
     this.light3 = new THREE.PMREMGenerator(gl); scene.environmentIntensity = .42;
     const { sun, now } = this;
     sun.castShadow = true; sun.shadow.mapSize.setScalar(fine ? 4096 : 1536); sun.shadow.normalBias = .025; sun.shadow.bias = -.0004; sun.shadow.radius = 2;
@@ -118,6 +148,7 @@ export class Scenery {
   }
 
   /** Over the live camera there is no sky, so whatever is behind the canvas shows through. */
+  get visible() { return this.seeing; }
   set visible(on: boolean) { this.seeing = on; this.dome.visible = on; if (!on) this.scene.fog = null; }
   /** A little haze between the near and far sides of the island, and more beyond it. */
   haze(distance: number) {
@@ -131,14 +162,25 @@ export class Scenery {
     this.scene.environment = this.env.texture; old?.dispose();
   }
   dispose() { this.env?.dispose(); this.light3.dispose(); }
-  next() { this.mood = (this.mood + 1) % MOODS.length; this.changing = 0; this.relit = 0; return MOODS[this.mood].name; }
-  private set(k: number) {
-    const m = MOODS[this.mood], { now, sun, hemi } = this;
-    now.top.lerp(tint(m.top), k); now.mid.lerp(tint(m.mid), k); now.low.lerp(tint(m.low), k); now.cloud.lerp(tint(m.cloud), k); now.from.lerp(new THREE.Vector3(...m.from), k);
-    sun.color.lerp(tint(m.sun), k); hemi.color.lerp(tint(m.sky), k); hemi.groundColor.lerp(tint(m.ground), k);
-    sun.intensity += (m.bright - sun.intensity) * k; hemi.intensity += (m.fill - hemi.intensity) * k; this.night.value += (m.night - this.night.value) * k;
-    sun.position.copy(now.from); this.bright.value.copy(sun.color).multiplyScalar(sun.intensity * .22).add(new THREE.Color().copy(hemi.color).multiplyScalar(hemi.intensity * .32));
+  next() { this.hour = null; this.mood = (this.mood + 1) % MOODS.length; this.wanted = MOODS[this.mood]; this.changing = 0; this.relit = 0; return MOODS[this.mood].name; }
+  /** Lets the day run, or stops it where it is. */
+  set running(on: boolean) { this.hour = on ? this.hour ?? START[this.mood] : null; }
+  /** Lights the city like the room behind it. Null goes back to the chosen sky. */
+  match(room: Room | null) {
+    if (!room && !this.room) return;
+    const was = this.room; this.room = room; this.wanted = room ? roomMood(room) : MOODS[this.mood];
+    if (!room || !was || Math.abs(was.level - room.level) > .04 || Math.abs(was.side - room.side) > .12 || Math.abs(was.r - room.r) + Math.abs(was.b - room.b) > 14) { this.changing = 0; this.relit = 0; } else this.room = was;
   }
+  private set(k: number) {
+    const m = this.wanted, { now, sun, hemi } = this;
+    now.top.lerp(A.set(m.top), k); now.mid.lerp(A.set(m.mid), k); now.low.lerp(A.set(m.low), k); now.cloud.lerp(A.set(m.cloud), k); now.from.lerp(V.set(...m.from), k);
+    sun.color.lerp(A.set(m.sun), k); hemi.color.lerp(A.set(m.sky), k); hemi.groundColor.lerp(A.set(m.ground), k);
+    sun.intensity += (m.bright - sun.intensity) * k; hemi.intensity += (m.fill - hemi.intensity) * k; this.night.value += (m.night - this.night.value) * k;
+    sun.position.copy(now.from); if (V.copy(now.from).normalize().distanceTo(this.baked) > .06) { this.baked.copy(V); this.sunVersion++; }
+    this.bright.value.copy(sun.color).multiplyScalar(sun.intensity * .22).add(new THREE.Color().copy(hemi.color).multiplyScalar(hemi.intensity * .32));
+  }
+  /** Sunlight reaching level ground, as light that a matt surface sends on. */
+  sunUp(out: THREE.Color) { return out.copy(this.sun.color).multiplyScalar(this.sun.intensity * V.copy(this.now.from).normalize().y * .16); }
   /** Light falling on smoke and dust. */
   get light() { return this.bright.value; }
 
@@ -161,6 +203,7 @@ export class Scenery {
   step(dt: number) {
     this.time.value += dt;
     let relight = false;
+    if (this.hour !== null) { this.hour = (this.hour + dt / DAY_LENGTH) % 1; this.wanted = moment(this.hour); this.set(1 - Math.exp(-dt * 3)); if ((this.sinceLit += dt) > 6) { this.sinceLit = 0; this.reflect(); } }
     if (!this.env || (this.changing < 2.5 && this.changing - this.relit > .45)) { this.relit = this.changing; this.reflect(); }
     if (this.changing < 2.5) { this.changing += dt; this.set(1 - Math.exp(-dt * 3)); relight = true; }
     if (this.warm && (this.cooled += dt) > .15) { for (const i of this.land) this.heat[i] = Math.max(0, this.heat[i] - this.cooled * .07); this.cooled = 0; this.grow(); }

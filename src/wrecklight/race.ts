@@ -8,8 +8,9 @@ export const CFG = {
   half: 9,                      // from the middle of the road to its edge
   ahead: 230,                   // how far off things appear
   cruise: 42, boost: 82, idle: 24,
-  steer: 23, grip: 7,           // top sideways speed, and how quickly it is reached
-  push: 11,                     // how hard a bend pushes outwards
+  steer: 23, grip: 9,           // top sideways speed, and how quickly it is reached
+  settle: 17,                   // how quickly it straightens up or changes direction, which is faster, so it goes where it is pointed
+  push: 1.6,                    // how hard a bend pushes outwards. Just enough to feel
   gravity: 27,
   combo: 2.2,                   // seconds between smashes that still count as one run
 };
@@ -61,12 +62,13 @@ export class Race {
     // Long lazy bends made of two waves that never quite line up.
     this.bend = (Math.sin(this.far * .0021) * .6 + Math.sin(this.far * .0053 + 2) * .4) * Math.min(1, this.far / 300);
     this.hill = Math.sin(this.far * .0031 + 1) * .6 * Math.min(1, this.far / 300);
-    const go = clamp(input.steer, -1, 1) * CFG.steer * (.55 + .45 * Math.min(1, this.speed / CFG.cruise)) - this.bend * CFG.push * (this.speed / CFG.boost) * (input.hands ? .45 : 0);
-    this.vx += (go - this.vx) * (1 - Math.exp(-dt * CFG.grip * (this.air ? .4 : 1)));
-    if (!input.hands) this.vx -= this.x * dt * 3;   // drifts back to the middle while nobody is driving
+    // Drifts back to the middle while nobody is driving.
+    const go = !input.hands ? clamp(-this.x * .8, -4, 4) : clamp(input.steer, -1, 1) * CFG.steer * (.7 + .3 * Math.min(1, this.speed / CFG.cruise)) - this.bend * CFG.push * (this.speed / CFG.boost);
+    const easing = Math.abs(go) < Math.abs(this.vx) || go * this.vx < 0;
+    this.vx += (go - this.vx) * (1 - Math.exp(-dt * (easing ? CFG.settle : CFG.grip) * (this.air ? .5 : 1)));
     this.x += this.vx * dt;
     const [w, h, l] = SIZE[this.craft], edge = CFG.half - w;
-    if (Math.abs(this.x) > edge) { const side = Math.sign(this.x); this.x = side * edge; if (Math.abs(this.vx) > 3) this.happened.push({ type: 'scrape', side }); this.vx = -side * Math.abs(this.vx) * .25; }
+    if (Math.abs(this.x) > edge) { const side = Math.sign(this.x); this.x = side * edge; if (Math.abs(this.vx) > 3) this.happened.push({ type: 'scrape', side }); this.vx = 0; }   // slides along the barrier instead of bouncing back across the road
     this.climb(dt, input, l);
 
     const move = this.speed * dt;
@@ -102,7 +104,7 @@ export class Race {
       if (!solid(t.kind) || (t.loose && t.loose > .9)) continue;
       const power = this.speed / CFG.cruise;
       this.count();
-      if (t.kind === 'car' || t.kind === 'tanker') { this.ram(t, (t.x - this.x) * 5 + this.vx * .5, 7 + this.random() * 7, power); this.speed *= t.kind === 'tanker' ? .8 : .92; this.vx -= Math.sign(t.x - this.x) * 3; continue; }
+      if (t.kind === 'car' || t.kind === 'tanker') { this.ram(t, (t.x - this.x) * 5 + this.vx * .5, 7 + this.random() * 7, power); this.speed *= t.kind === 'tanker' ? .8 : .92; this.vx -= Math.sign(t.x - this.x) * 1.5; continue; }
       this.speed *= .988;
       this.smash(t, this.vx * .4, 0, -this.speed * .75, power);
       // Whatever it was leaning on goes too.

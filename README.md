@@ -18,6 +18,12 @@ MediaPipe models load from Google's servers. Video is processed in the browser a
 Press `F`, or the corner-bracket button, for full screen. A pinch cannot enter full screen: browsers insist on a click or
 a key. Calibrate gaze again after switching, because the screen area changes.
 
+Press `H`, or the `?` button, in any of them for its controls. Starting the camera can be cancelled. If the camera stops, or
+JARVIS or Rustbloom sees no hands for five seconds, a message says so.
+
+In Palmstead and Wrecklight the help panel also sets **picture quality**: Auto adjusts itself, Best keeps everything on, and
+Fast leaves out the costly effects. The choice is saved in the browser.
+
 ## JARVIS controls
 
 | Do this | To |
@@ -41,7 +47,8 @@ a key. Calibrate gaze again after switching, because the screen area changes.
 | Pinch the shelf and move up or down | Scroll |
 | Drop on the shelf | Put it away |
 
-A mouse does the same, with a double click to duplicate. Progress is saved in the browser. Elements that go into no
+A mouse does the same, with a double click to duplicate. Progress is saved in the browser; Start over is in the help panel.
+On an upright phone the shelf sits along the bottom. Elements that go into no
 recipe are hidden from the shelf unless you press Show finished.
 
 Rustbloom is an original game: 142 elements to find plus 3 hidden extras, all in `src/rustbloom/elements.ts`. After
@@ -64,7 +71,10 @@ A toy, not a simulation: nothing to manage and nothing to unlock. What could com
 | Hold up an open palm | Set the island down, while placing it |
 
 **Fill the island** builds on every empty plot, **Break it all** takes everything down, and **Undo** flies broken pieces back
-into place. **Change sky** goes through golden hour, night, morning and midday.
+into place. **Change sky** goes through golden hour, night, morning and midday. **Pass time** lets a whole day go by in four minutes.
+
+Over the camera, the city takes its light from the room: colour, brightness and the brighter side are read from the picture
+about once a second. This is an estimate, not a measurement.
 
 With a mouse: press and drag, right-drag to turn, scroll to zoom, `1` to `7` to choose, `Ctrl`/`Cmd`+`Z` to undo. `D` shows
 speed, hands seen and the current gesture. The glow and the soft focus are left out while the camera runs, to leave graphics time for hand tracking.
@@ -83,12 +93,20 @@ There is no way to lose. Hitting things keeps a run going, and flying through ri
 
 | With | Steer | Boost | Climb, in the ship |
 | --- | --- | --- | --- |
-| Hands | Hold both up like a steering wheel and tilt them. One hand points the way | Push them towards the camera | Raise or lower them |
+| Hands | Hold both up like a steering wheel and tilt them. One hand points at a place on the road | Push them towards the camera | Raise or lower them |
 | Keys | Left and right arrows, or `A` and `D` | Hold `Space` or `Shift` | Up and down arrows, or `W` and `S` |
 | Mouse | Hold the button and point | `Space` | Point higher or lower |
 | Touch | Slide a finger | Hold Boost, or a second finger | Slide up or down |
 
-`C` switches between car and ship. `I` shows speed and steering figures.
+Small tilts steer gently and large ones fully. Tap a key to nudge, hold it to turn. A slightly crooked hold is learnt as
+straight ahead, and losing sight of a hand for a moment does not disturb the steering.
+
+`P` pauses, and so does leaving the tab. The best run is kept on the menu. `C` switches between car and ship. `I` shows speed, picture quality and steering figures.
+
+The picture uses methods from large racing games, sized for a browser: light beyond screen brightness with film-style
+exposure and glow, blur that follows real movement, a wet road that reflects what is on it, reflective paint, shadows,
+fire that cools into smoke, and vehicles that dent and shed parts. Everything is made in code, so there are no models or
+textures to download. If the picture falls below about 50 a second it lowers sharpness first, then reflections and blur.
 
 ## Where things are
 
@@ -107,17 +125,26 @@ There is no way to lose. Hitting things keeps a run going, and flying through ri
 | `src/palmstead/shapes.ts` | What buildings, trees and roads are made of |
 | `src/palmstead/materials.ts` | Façades, surfaces and leaves, and how light falls on them |
 | `src/palmstead/rubble.ts` | Falling towers, debris, and pieces flying back |
-| `src/palmstead/sky.ts`, `effects.ts` | Skies, island, water and clouds; smoke, sparks and shockwaves |
+| `src/palmstead/sky.ts`, `effects.ts` | Skies, the passing day, island, water and clouds; smoke, sparks and shockwaves |
+| `src/palmstead/life.ts` | Cars, people, cranes and boats |
+| `src/palmstead/occlusion.ts` | Soft shadows in corners and where buildings meet the ground |
+| `src/palmstead/room.ts` | Reads the room's light from the camera |
 | `src/wrecklight/race.ts` | Wrecklight's road, driving and crashes, with no screen code. `npm run check` tests it |
 | `src/wrecklight/pilot.ts` | Turns hands, keys, mouse and touch into steering. Tuning values are at the top |
-| `src/wrecklight/space.ts` | Wrecklight's 3D view |
+| `src/wrecklight/space.ts` | Wrecklight's 3D view, crashes and camera. Tuning values are at the top |
+| `src/wrecklight/models.ts`, `surfaces.ts` | Vehicles and scenery; paint, road, fire and light trails |
+| `src/wrecklight/lens.ts` | Glow, motion blur, colour and the quality levels |
+| `src/quality.ts`, `gpu.ts` | The picture quality setting; graphics time per picture, shown by `D` and `I` where the browser allows |
+| `src/controls.ts`, `src/components/Help.tsx` | The controls listed in the help panel and on the menu |
+| `src/components/Safety.tsx` | Loading, camera trouble and crash messages |
+| `public/menu/` | Pictures of Palmstead and Wrecklight for the menu, taken from the games |
 | `src/interaction.ts` | Turns pinches and gaze into drags, taps and focus |
 | `src/overlay.ts` | Everything drawn on the canvas |
 | `src/components/panels.tsx` | The panels. Add one by wrapping content in `<Panel>` |
 | `src/store.ts` | Shared state. `say('...')` makes the assistant speak a line (text only) |
 
 Any element with `data-tap` can be pressed by a pinch. To add a game, give `interaction.ts` a `Handler` (see `table.ts`) and
-add it to `src/components/Menu.tsx`.
+add it to `src/components/Menu.tsx` and `src/controls.ts`.
 
 ## Speed
 
@@ -132,6 +159,10 @@ battery in Low Power Mode, with a real camera: display 60, hands 19.5, eyes 14. 
 Palmstead and Wrecklight, measured on 29 December 2026 in the Claude app's built-in browser at 1280 by 764: Palmstead 57 to
 59 pictures a second, also while breaking everything; Wrecklight 60. With a camera both are held to 30, to leave graphics
 time for hand tracking. That test used a stand-in video, and phone sizes were only simulated.
+
+Those figures are from before Palmstead gained people, corner shadows and bounced light. Afterwards the test browser was
+capped at about 30 pictures a second, so graphics time was measured instead, on the same view 2160 pixels wide: 29.3 to
+29.5 ms before and 30.5 to 31.4 ms after. On Auto the game lowers sharpness, then effects, when that is too much.
 
 ## Limits
 

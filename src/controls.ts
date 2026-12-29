@@ -1,0 +1,32 @@
+import type { Game } from './store';
+
+/** What each game answers to. The menu shows the hands list; the help panel shows whatever applies right now. */
+type Rows = [does: string, what: string][];
+export const CONTROLS: Record<Game, { hands: Rows; mouse?: Rows; touch?: Rows; keys: Rows }> = {
+  jarvis: {
+    hands: [['Pinch and drag', 'Move a panel'], ['Pinch, release', 'Press a button'], ['Both hands', 'Resize a panel'], ['Look', 'Focus a panel']],
+    mouse: [['Drag a panel', 'Move it'], ['Click', 'Press a button']],
+    touch: [['Drag a panel', 'Move it'], ['Two fingers', 'Resize it'], ['Tap', 'Press a button']],
+    keys: [['G', 'Calibrate gaze'], ['C', 'Recentre'], ['R', 'Put the panels back'], ['Esc', 'Stop calibrating']],
+  },
+  rustbloom: {
+    hands: [['Pinch and drag', 'Move an element'], ['Drop on another', 'Combine them'], ['Double pinch', 'Duplicate it'], ['Drop on the shelf', 'Put it away']],
+    mouse: [['Drag', 'Move an element'], ['Drop on another', 'Combine them'], ['Double click', 'Duplicate it'], ['Click on the shelf', 'Take one out'], ['Drop on the shelf', 'Put it away']],
+    touch: [['Drag', 'Move an element'], ['Drop on another', 'Combine them'], ['Double tap', 'Duplicate it'], ['Tap on the shelf', 'Take one out'], ['Drop on the shelf', 'Put it away']],
+    keys: [],
+  },
+  palmstead: {
+    hands: [['Pinch and sweep', 'Grow a town'], ['Pinch, pull up', 'Raise a tower'], ['Make a fist', 'Smash it'], ['Both hands', 'Move and turn']],
+    mouse: [['Drag', 'Build or break'], ['Right-drag', 'Turn the island'], ['Scroll', 'Zoom']],
+    touch: [['One finger', 'Build or break'], ['Two fingers', 'Move, turn and zoom']],
+    keys: [['1 to 7', 'Choose a tool'], ['Ctrl or Cmd, Z', 'Undo'], ['D', 'Speed figures']],
+  },
+  wrecklight: {
+    hands: [['Hold up both hands', 'Take the wheel'], ['Tilt them', 'Steer'], ['Push forward', 'Boost'], ['Raise or lower', 'Climb, in the ship']],
+    mouse: [['Hold and point', 'Steer']],
+    touch: [['Slide a finger', 'Steer'], ['Hold Boost', 'Go faster'], ['Slide up or down', 'Climb, in the ship']],
+    keys: [['Left, right', 'Steer (or A, D)'], ['Up, down', 'Climb, in the ship'], ['Space', 'Boost'], ['C', 'Car or ship'], ['P', 'Pause'], ['I', 'Speed figures']],
+  },
+};
+/** Work everywhere. */
+export const EVERYWHERE: Rows = [['H', 'This help'], ['F', 'Full screen']];

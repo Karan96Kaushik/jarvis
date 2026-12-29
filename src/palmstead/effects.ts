@@ -25,6 +25,8 @@ export class Puffs {
   readonly light = { value: new THREE.Color('#fff') };
   /** Bends everything with distance, for a road that curves. None by default. */
   readonly bend = { value: new THREE.Vector2() };
+  /** -1 while drawing an upside-down copy for a reflection. */
+  flip = { value: 1 };
   private mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private at: THREE.InstancedBufferAttribute; private col: THREE.InstancedBufferAttribute; private turn: THREE.InstancedBufferAttribute;
   private n = 0;
@@ -35,10 +37,10 @@ export class Puffs {
     g.setAttribute('col', this.col = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4));
     g.setAttribute('turn', this.turn = new THREE.InstancedBufferAttribute(new Float32Array(most), 1));
     const m = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { map: { value: glow ? null : smoke() }, light: this.light, bend: this.bend },
-      vertexShader: `uniform vec2 bend; attribute vec4 at, col; attribute float turn; varying vec2 vUv; varying vec4 vCol; varying float vHigh;
+      transparent: true, depthWrite: false, uniforms: { map: { value: glow ? null : smoke() }, light: this.light, bend: this.bend, flip: this.flip },
+      vertexShader: `uniform vec2 bend; uniform float flip; attribute vec4 at, col; attribute float turn; varying vec2 vUv; varying vec4 vCol; varying float vHigh;
         void main() { vUv = uv; vCol = col; vHigh = position.y; float c = cos(turn), s = sin(turn);
-          vec4 p = viewMatrix * vec4(at.xyz + vec3(bend * at.z * at.z, 0.), 1.); p.xy += mat2(c, s, -s, c) * position.xy * at.w; vHigh = (mat2(c, s, -s, c) * position.xy).y; gl_Position = projectionMatrix * p; }`,
+          vec4 p = viewMatrix * vec4(at.xyz * vec3(1., flip, 1.) + vec3(bend * at.z * at.z, 0.), 1.); p.xy += mat2(c, s, -s, c) * position.xy * at.w; vHigh = (mat2(c, s, -s, c) * position.xy).y; gl_Position = projectionMatrix * p; }`,
       fragmentShader: glow
         ? `varying vec2 vUv; varying vec4 vCol; void main() { float d = max(0., 1. - length(vUv - .5) * 2.); gl_FragColor = vec4(vCol.rgb * (1. + d * d * 2.), d * d * vCol.a);
           #include <tonemapping_fragment>
