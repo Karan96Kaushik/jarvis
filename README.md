@@ -129,10 +129,13 @@ exposure and glow, a little blur that follows real movement, puddles that reflec
 the lit windows, and vehicles that dent and shed parts. If the picture falls below about 50 a second it lowers sharpness
 first, then reflections and blur.
 
-The people, cars and most street objects are open source models, shrunk for browsers to about 0.7 MB in all. Buildings, trees,
-the ship and the shop goods are made in code. The people come from Microsoft Rocketbox (MIT) and the rest from Poly Pizza (CC0 and
-CC BY 3.0): [credits and licences](public/credits/wrecklight.txt), also linked from the help panel. Keep that file with the
-models. To change them, download the originals it lists and run `node scripts/make-models.mjs <folder>`.
+The people, cars, trees, most street objects and the buildings along the street are open source models, about 1.6 MB in all. The
+taller blocks behind, the ship and the shop goods are made in code. The people come from Microsoft Rocketbox (MIT) and the rest from
+Poly Pizza (CC0 and CC BY 3.0): [credits and licences](public/credits/wrecklight.txt), also linked from the help panel. Keep that
+file with the models. To change the people, cars and street objects, download the originals it lists and run
+`node scripts/make-models.mjs <folder>`. A building is its original file, compressed with gzip: put it in `assets/town/`, then
+describe it in `town.ts` and in `HOUSES` in `race.ts`. The game fits buildings and trees to the street, and thins them for the
+distance and for phones, while it loads.
 
 ## Galehook controls
 
@@ -239,7 +242,8 @@ game plays on without it. The depth people stand at and how much they hide are `
 | `src/wrecklight/pilot.ts` | Turns hands, keys, mouse and touch into steering. Tuning values are at the top |
 | `src/wrecklight/street.ts` | Wrecklight's 3D view, crashes and camera. Tuning values are at the top |
 | `src/wrecklight/models.ts`, `surfaces.ts` | The shapes made in code; house fronts, glass, the ground, signs and how people move |
-| `src/wrecklight/kit.ts`, `assets/` | Opens the downloaded people, cars and street objects. `scripts/make-models.mjs` packs them |
+| `src/wrecklight/kit.ts`, `assets/` | Opens the downloaded models. `scripts/make-models.mjs` packs the people, cars and street objects |
+| `src/wrecklight/town.ts`, `mixed.ts` | Fits the downloaded buildings and trees to the street and makes lighter versions; draws many different shapes in one go |
 | `src/wrecklight/lens.ts` | Glow, motion blur, colour and the quality levels |
 | `src/galehook/flight.ts` | Galehook's lines, swinging, bolts and dangers, with no screen code. Tuning values are at the top |
 | `src/galehook/beasts.ts`, `hunts.ts` | How the lighthouses walk and attack; who is out in each hunt, and the words. `npm run check` plays them all |
@@ -283,8 +287,9 @@ capped at about 30 pictures a second, so graphics time was measured instead, on 
 29.5 ms before and 30.5 to 31.4 ms after. On Auto the game lowers sharpness, then effects, when that is too much.
 
 Wrecklight with its downloaded models, 30 December 2026, over about a minute of simulated driving: at 1280 by 764 a middle value of
-337,000 triangles a frame and at most 126 draw calls; at phone size 253,000 (up to 385,000) and 132. Graphics time per frame was
-the same as before the models. The smooth-running rate was not measured again, and no real phone was used.
+407,000 triangles a frame (up to 572,000) and at most 143 draw calls; at phone size 266,000 (up to 366,000) and 137. That includes
+the downloaded buildings and trees, which added 1 to 4 ms to a frame at the larger size, taking turns with the version before them
+on a busy computer. The smooth-running rate was not measured again, and no real phone was used.
 
 ## Limits
 

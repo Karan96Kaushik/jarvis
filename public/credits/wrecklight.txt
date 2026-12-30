@@ -1,7 +1,9 @@
 WRECKLIGHT: WHO MADE THE MODELS
 
 Every model was changed for this game: fewer triangles, new sizes and new colours,
-and the pictures on the people were made smaller and joined into one.
+and the pictures on the people were made smaller and joined into one. The buildings
+are kept as they were published and changed while the game loads. The trees are too,
+except that their bark pictures were taken out and the leaf picture made smaller.
 None of the makers below are connected with this game or endorse it.
 
 
@@ -38,6 +40,23 @@ By Quaternius, under CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
   Barrier       https://poly.pizza/m/cM3aJPU9NS   (saved as barrier.glb)
   Market stall  https://poly.pizza/m/DGIM5HGISb   (saved as stall.glb)
   Table         https://poly.pizza/m/57W671WvS2   (saved as table.glb)
+
+
+BUILDINGS AND TREES GIVEN AWAY FREELY
+
+By Quaternius, under CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+  Big Building        https://poly.pizza/m/AVCS8jUd2l   (saved as villa.bin)
+  Town House          https://poly.pizza/m/dtVrmnnCZn   (saved as narrow.bin)
+  Large Town House    https://poly.pizza/m/Sl3ZTrWRwn   (saved as gabled.bin)
+  Town House          https://poly.pizza/m/sDQJBImZuw   (saved as cottage.bin)
+  Small Building      https://poly.pizza/m/6q5cwgep0I   (saved as merchant.bin)
+  Tree                https://poly.pizza/m/qZtx0AHhcy   (saved as tree1.bin and leaves.webp)
+  Tree                https://poly.pizza/m/t9KbsfYdXz   (saved as tree2.bin)
+
+By Kenney, under CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+  Large Building      https://poly.pizza/m/ppwtREejXg   (saved as flats.bin)
+  Large Building      https://poly.pizza/m/1bt4yYKmuK   (saved as offices.bin)
+  Skyscraper          https://poly.pizza/m/PsPe0MzK0E   (saved as tower.bin)
 
 
 THE LICENCE FOR THE PEOPLE

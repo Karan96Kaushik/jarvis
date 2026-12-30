@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { CFG, Race, SIGNS } from '../src/wrecklight/race.ts';
+globalThis.self ??= globalThis;   // the model reader expects a browser
+const { CFG, HOUSES, Race, SIGNS } = await import('../src/wrecklight/race.ts'), { house, tree } = await import('../src/wrecklight/town.ts');
 
 const dice = (seed) => { for (let i = 0; i < 9; i++) seed = (seed * 16807) % 2147483647; return () => (seed = (seed * 16807) % 2147483647) / 2147483647; };
 const seen = new Set(), signs = new Set(); let most = 0, smashed = 0, people = 0, through = 0;
@@ -15,7 +16,8 @@ for (const craft of ['car', 'ship']) for (const [way, steer] of Object.entries(W
     for (const v of [r.x, r.y, r.vx, r.vy, r.speed, r.far]) assert.ok(Number.isFinite(v));
     const [half, long] = craft === 'car' ? [1, 2.1] : [1.35, 2]; stuck = r.stuck ? stuck + 1 : 0; longest = Math.max(longest, stuck); most = Math.max(most, r.things.length);
     assert.ok(Math.abs(r.x) <= CFG.deep + .01 && r.y >= -.01 && r.y < 4 && r.speed >= 0 && r.speed <= CFG.boost + 1, `${craft} ${r.x} ${r.y} ${r.speed}`);
-    // Never inside a solid building.
+    // Never inside a solid building, and no building stretched out of shape to fill its plot.
+    if (t % 600 === 0) for (const b of r.buildings) if (b.place === 'house') { const k = b.hz * 2 / HOUSES[b.style].long; assert.ok(k > .75 && k < 1.35, `${HOUSES[b.style].name} stretched by ${k.toFixed(2)}`); }
     for (const b of r.buildings) assert.ok(b.open || Math.abs(b.x - r.x) > b.hx + half - .1 || Math.abs(b.z) > b.hz + long - .3, `${craft} ${way} in a wall at ${r.x.toFixed(1)}, ${b.z.toFixed(1)}`);
   }
   // A wall always lets go of the car again, and driving straight on never meets one.
@@ -55,4 +57,17 @@ crowd.people.forEach((p, who) => p.levels.forEach((m, level) => {
     assert.ok(Math.hypot(...to) < 1.25, `person ${who}, level ${level}, ${name}: a corner is ${Math.hypot(...to).toFixed(2)} m from their middle`);
   }
 }));
+// The buildings and trees: the size the city expects, light enough on phones and computers, with windows, and nothing sticking out of the plot.
+const unzip = (name) => { const b = zlib.gunzipSync(fs.readFileSync(new URL(`../src/wrecklight/assets/town/${name}.bin`, import.meta.url))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, count = (g) => g.attributes.position.count / 3;
+for (const light of [false, true]) {
+  const limits = light ? [2300, 950] : [3400, 1250];
+  for (const h of HOUSES) {
+    const { whole, above } = await house(h.name, unzip(h.name), light); assert.equal(!!above, 'upper' in h, h.name);
+    for (const [b, tall] of [[whole, h.tall], ...(above ? [[above, h.upper]] : [])]) {
+      assert.ok(Math.abs(b.long / h.long - 1) < .03 && Math.abs(b.tall / tall - 1) < .03, `${h.name} is ${b.long.toFixed(1)} by ${b.tall.toFixed(1)} m`); assert.ok(b.windows > 3, `${h.name} has ${b.windows} windows`);
+      b.levels.forEach((g, i) => { g.computeBoundingBox(); const { min, max } = g.boundingBox; assert.ok(count(g) > 200 && count(g) < limits[i], `${h.name} has ${count(g)} triangles at level ${i}`); assert.ok(g.attributes.position.array.every(Number.isFinite) && max.z < 9 && min.z > -7.7 && max.x - min.x < h.long * 1.06, `${h.name} does not fit its plot`); });
+    }
+  }
+  for (const name of ['tree1', 'tree2']) (await tree(unzip(name), light)).forEach((g, i) => { const n = count(g); assert.ok(n > 90 && n < (i ? 260 : 1100), `${name} has ${n} triangles at level ${i}`); });
+}
 console.log({ mostThings: most, smashedPerRun: Math.round(smashed / 18), peoplePerRun: Math.round(people / 18), buildingsPerRun: +(through / 18).toFixed(1), signs: signs.size });

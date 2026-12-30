@@ -37,6 +37,9 @@ const AT = `vec4 atW = vec4(transformed, 1.);
   #ifdef USE_INSTANCING
     atW = instanceMatrix * atW;
   #endif
+  #ifdef USE_BATCHING
+    atW = batchingMatrix * atW;
+  #endif
   atW = modelMatrix * atW; vW = atW.xyz; vec4 mvPosition = viewMatrix * vec4(place(atW.xyz), 1.); gl_Position = projectionMatrix * mvPosition;`;
 
 /**
@@ -166,6 +169,78 @@ export function facade(s: Shared) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= flip; if (pane > .5) normal = normalize(normal + (viewMatrix * vec4((dice(floor(vW.zy * .4)) - .5) * .03, (dice(floor(vW.yz * .3)) - .5) * .03, 0., 0.)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = lit + diffuseColor.rgb * indoors(vW) * step(vF.y, 2.) * (vW.y < 4.55 ? .8 : 0.);')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .42 + .58 * smoothstep(-1., 15., vW.y); reflectedLight.indirectSpecular *= mix(1., .35 + .65 * smoothstep(3., 16., vW.y), pane);')
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
+  };
+  return m;
+}
+
+/**
+ * The downloaded buildings: brick, stone, plaster, roof tiles and glass, with the pattern worked out here and the shapes real. `aMat` and `aPane` come from `town.ts`.
+ * Some windows are lit, with a room behind them that shifts as you pass. The seed of each building arrives with its colour.
+ */
+export function masonry(s: Shared) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 1 });
+  m.customProgramCacheKey = () => 'wrecklight-masonry';
+  m.onBeforeCompile = (c) => {
+    Object.assign(c.uniforms, s);
+    c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} attribute vec4 aMat, aPane; varying vec4 vMat, vPane; varying vec3 vW, vO, vN, vF; varying float vSeed;`)
+      .replace('#include <color_vertex>', 'vec4 whose = getBatchingColor(getIndirectIndex(gl_DrawID)); vMat = aMat; vSeed = whose.a * 91.7; vColor = vec4(color * mix(vec3(1.), whose.rgb, aMat.x), 1.);')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 grown = vec3(length(batchingMatrix[0].xyz), length(batchingMatrix[1].xyz), length(batchingMatrix[2].xyz)); vO = position * grown; vN = normal; vF = normalize(mat3(batchingMatrix) * (normal / (grown * grown)));
+        vPane = aPane * (abs(normal.z) > .5 ? grown.xyxy : grown.zyzy);`)
+      .replace('#include <project_vertex>', AT);
+    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} varying vec4 vMat, vPane; varying vec3 vW, vO, vN, vF; varying float vSeed;`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (hidden(vW, gl_FragCoord.xy)) discard;')
+      .replace('#include <color_fragment>', `
+        float kind = floor(vMat.z + .5), rough = vMat.y, pane = 0.; vec3 own = vColor.rgb, lit = vec3(0.), an = abs(vN); vec2 on = an.y > .75 ? vO.xz : an.x > an.z ? vO.zy : vO.xy, w = fwidth(on) + .0001; vec4 wear = texture2D(noise, on / 9.), fine = texture2D(noise, on / 1.3);
+        // Shop windows along the ground floor, three metres each.
+        vec4 opening = vPane; float which = vMat.w;
+        if (kind > 7.5) { vec2 q = vec2((fract(on.x / 3.) - .5) * 3., vW.y - 1.85); kind = 0.; if (an.y < .5 && abs(q.x) < 1.36 && abs(q.y) < 1.4) { kind = 7.; opening = vec4(q, 2.72, 2.8); which = 60. + floor(on.x / 3.); } }
+        if ((kind > 2.5 && kind < 3.5) || kind > 6.5) {
+          // Very large panes are whole walls of glass, so they are split into floors and rooms.
+          vec2 p = opening.xy, size = max(opening.zw, .1); float id = which, bar = 0.; vec3 frame = vec3(.09, .095, .1);
+          if (max(size.x * .75, size.y) > 4.5) { vec2 n = max(vec2(1.), floor(size / vec2(2.4, 3.4) + .5)), cell = size / n, q = p / cell + n * .5, i = clamp(floor(q), vec2(0.), n - 1.); p = (q - i - .5) * cell; id += i.x * 7. + i.y * 31.; size = cell; bar = max(smoothstep(cell.x * .5 - .06 - w.x, cell.x * .5 - .04, abs(p.x)), smoothstep(cell.y * .5 - .3 - w.y, cell.y * .5 - .28, abs(p.y))); }
+          // Far off, a window is one flat panel, and its frame is only drawn.
+          else if (kind > 6.5) { vec2 n = which > 59. ? vec2(2., 1.) : max(vec2(1.), floor(size / vec2(.62, .8) + .5)), q = (fract(p / size * n + .5 * n) - .5) * size / n; frame = own; bar = max(max(smoothstep(-.02 - w.x, .02, abs(p.x) - size.x * .5), smoothstep(-.02 - w.y, .02, abs(p.y) - size.y * .5)), .8 * max(smoothstep(size.x / n.x * .5 - .05 - w.x, size.x / n.x * .5, abs(q.x)), smoothstep(size.y / n.y * .5 - .05 - w.y, size.y / n.y * .5, abs(q.y)))); }
+          float d1 = dice(vec2(id, vSeed)), d2 = dice(vec2(vSeed + 7., id)); own = mix(vec3(.018, .026, .032), vec3(.05, .06, .06), d2); pane = 1. - bar;
+          if (d1 > .6) {
+            vec3 dir = normalize(vW - cameraPosition), side = normalize(cross(vec3(0., 1., 0.), vF)), q = vec3(dot(dir, side), dir.y, max(.05, -dot(dir, vF))), room = vec3(size.x + 1.2, size.y + 1.3, 3.6), at = vec3(p + room.xy * .5, 0.), t3 = (mix(vec3(0.), room, step(0., q)) - at) / (q + sign(q) * .0001);
+            float t = min(t3.x, min(t3.y, t3.z)); vec3 h = at + q * t; float shade = t == t3.z ? .8 - .35 * step(h.y, 1.1) * step(.35, dice(vec2(floor(h.x * 2.), id))) : t == t3.y ? (q.y > 0. ? 1.5 : .25) : .55; shade = mix(shade, .7, smoothstep(.15, .6, max(w.x, w.y)));
+            lit = mix(vec3(1., .62, .28), vec3(1., .84, .6), d2) * shade * (.3 + .55 * d2) * pane; }
+          own = mix(own, frame, bar); rough = mix(.45, .07, pane);
+        } else {
+          if (kind > .5 && kind < 1.5) { float near = 1. - smoothstep(.15, .5, max(w.x / .24, w.y / .08) * .5); vec2 b = vec2(on.x / .24 + .5 * mod(floor(on.y / .08), 2.), on.y / .08), e = abs(fract(b) - .5); own *= .78 + .4 * dice(floor(b) + floor(vSeed)) * near + .2 * (1. - near); own = mix(own, vec3(.42, .38, .33), smoothstep(.4, .47, max(e.x - .03, e.y)) * near * .5); }
+          else if (kind > 3.5 && kind < 4.5) { vec2 q = vec2(an.x > an.z ? vO.z : vO.x, length(vec2(vO.y, an.x > an.z ? vO.x : vO.z))) / vec2(.3, .36), f = fwidth(q); float near = 1. - smoothstep(.25, .8, max(f.x, f.y)); q.x += .5 * mod(floor(q.y), 2.); own *= .75 + .5 * dice(floor(q) + 3.) * near + .22 * (1. - near); own *= 1. - .5 * smoothstep(.75, 1., fract(q.y)) * near; }
+          else if (kind > 4.5 && kind < 5.5) { float joint = max(smoothstep(.485, .497, abs(fract(on.x / 3.) - .5)), smoothstep(.485, .497, abs(fract(on.y / 3.6) - .5))) * (1. - smoothstep(.02, .12, max(w.x, w.y))); own *= 1. - joint * .3 * vMat.x; }
+          own *= .74 + .4 * wear.r + .14 * fine.g; own *= 1. - .24 * smoothstep(.45, .8, texture2D(noise, vec2(on.x / 3., vO.y / 40.)).g) * step(an.y, .5);
+          // Dirt collects under ledges and near the pavement.
+          own *= mix(1., .6, smoothstep(-.3, -.8, vN.y)) * (.62 + .38 * smoothstep(0., 1.2, vW.y));
+        }
+        diffuseColor.rgb = own;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough + (wear.r - .45) * .15 * (1. - pane), .05, 1.);')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= flip; if (pane > .5) normal = normalize(normal + (viewMatrix * vec4((dice(vec2(vMat.w, vSeed)) - .5) * .03, (dice(vec2(vSeed, vMat.w)) - .5) * .03, 0., 0.)).xyz);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = lit;')
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .42 + .58 * smoothstep(-1., 15., vW.y); reflectedLight.indirectSpecular *= mix(1., .35 + .65 * smoothstep(3., 16., vW.y), pane);')
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
+  };
+  return m;
+}
+
+/** Trees: wood, and leaves cut out of a picture. Leaves let some of the low sun through. */
+export function foliage(s: Shared, kit: Kit) {
+  const m = new THREE.MeshStandardMaterial({ map: kit.leaves(), alphaTest: .45, roughness: .75, side: THREE.DoubleSide, envMapIntensity: 1 });
+  m.customProgramCacheKey = () => 'wrecklight-foliage';
+  m.onBeforeCompile = (c) => {
+    Object.assign(c.uniforms, s);
+    c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} attribute float aLeaf; varying float vLeaf, vHigh; varying vec3 vW, vO;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = aLeaf; vO = position; vHigh = smoothstep(-.4, 4.6, position.y);').replace('#include <project_vertex>', AT);
+    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} varying float vLeaf, vHigh; varying vec3 vW, vO;`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (hidden(vW, gl_FragCoord.xy)) discard;')
+      .replace('#include <map_fragment>', 'diffuseColor.a = texture2D(map, vMapUv).a;')
+      .replace('#include <color_fragment>', `vec4 wear = texture2D(noise, vec2(vO.x + vO.z, vO.y) * vec2(1.1, .25)), clump = texture2D(noise, (vO.xy + vO.zz) * .12); float leaf = step(.5, vLeaf);
+        vec3 bark = vec3(.085, .062, .045) * (.55 + .9 * wear.b), green = mix(vColor.rgb, vec3(dot(vColor.rgb, vec3(.3, .6, .1))), .3) * (.35 + .6 * clump.r + .35 * clump.g) * (.35 + .65 * vHigh); diffuseColor.rgb = mix(bark, green, leaf); if (leaf < .5) diffuseColor.a = 1.;`)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= flip * mix(1., faceDirection, leaf);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * leaf * vec3(1., .85, .4) * .16 * vHigh;')
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .5 + .5 * smoothstep(-.2, 3., vW.y); reflectedLight.indirectSpecular *= .4;')
       .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
   };
   return m;

@@ -4,17 +4,20 @@ import { Batch, tint } from '../palmstead/shapes';
 import type { Quality } from '../quality';
 import { Lens } from './lens';
 import type { Kit } from './kit';
+import { Mixed } from './mixed';
 import * as model from './models';
-import { CFG as ROAD, SIGNS, type Happening, type Race, type Thing } from './race';
-import { facade, Flames, folk, glass, ground, jet, JUNCTIONS, lit, noise, ROOMS, sign, solid, type Shared } from './surfaces';
+import { CFG as ROAD, HOUSES, SIGNS, type Happening, type Race, type Thing } from './race';
+import { facade, Flames, foliage, folk, glass, ground, jet, JUNCTIONS, lit, masonry, noise, ROOMS, sign, solid, type Shared } from './surfaces';
 
-/** Values worth tuning. `shake` is how much of each knock reaches the camera, `kick` how much the view widens during a boost, `close` how many metres away the plainer models take over. `person` is the same for people: first the plainer ones, then the plainest, which have no shadow or reflection. */
-const CFG = { shards: 420, shardsPhone: 200, bend: .00042, hill: .00008, fov: 54, slow: 20.5, slowCamera: 42, shutter: .0045, shake: .45, kick: 4, close: 70, closePhone: 18, person: [32, 60], personPhone: [12, 42] };
+/** Values worth tuning. `shake` is how much of each knock reaches the camera, `kick` how much the view widens during a boost, `close` how many metres away the plainer models take over. `person` is the same for people: first the plainer ones, then the plainest, which have no shadow or reflection. `tall` is where buildings change, and `shade` how far off buildings and trees still cast shadows. */
+const CFG = { shards: 420, shardsPhone: 200, bend: .00042, hill: .00008, fov: 54, slow: 20.5, slowCamera: 42, shutter: .0045, shake: .45, kick: 4, close: 70, closePhone: 18, person: [32, 60], personPhone: [12, 42], tall: 60, tallPhone: 30, shade: 84 };
 /** The light shifts a little from one district to the next. */
 const DISTRICTS = [{ haze: '#e9b88c', sky: '#ffffff' }, { haze: '#dfab93', sky: '#fff0ea' }, { haze: '#d8bd9d', sky: '#f4f6ff' }];
 const EDGE = '#ffb46a', HERO = '#e8330f', PAINT = ['#d8d3c8', '#2c3a44', '#9c1f14', '#23607a', '#8f959a', '#1f4a34', '#d99a1c', '#191b1f'];
-const WALLS = [['#94523c', '#7d4334', '#a5674a', '#8a5a48', '#b07a58'], ['#d9c9a8', '#c9b38c', '#e2d8c4', '#d3b39a', '#bfc0b2'], ['#4b5a60', '#5c5a52', '#3d4a52'], ['#b5aea0', '#9a948a', '#c4b9a6']];
+const WALLS = [['#94523c', '#7d4334', '#a5674a', '#8a5a48', '#b07a58'], ['#d9c9a8', '#cfae7c', '#e2d8c4', '#c98a6c', '#a9b5ae', '#dccb9c', '#bcc7cc'], ['#4b5a60', '#5c5a52', '#3d4a52'], ['#b5aea0', '#9a948a', '#c4b9a6']];
 const COATS = ['#b8352a', '#2f5d8a', '#d9a520', '#e8e2d4', '#3b7a57', '#7a3f6d', '#d9713a', '#27303a', '#5fa3b0', '#c78fa0', '#8a8f3a', '#4a4f8f', '#efe9dc', '#96512f', '#1f6f6a', '#c9c2b2', '#a3262f', '#6d7f8c', '#e0b85a', '#31473a', '#d0573f', '#54789a', '#8b7a66', '#efd9b0'];
+/** Which of those each building is painted from, in the order of HOUSES. */
+const PAINTED = [0, 0, 1, 1, 1, 3, 3, 3], LEAVES = ['#4f7a24', '#5d8429', '#436b25', '#6d8a2c', '#7f8b2b', '#a8842a', '#56802f', '#4a7430'];
 const AWNING = ['#b8352a', '#2d6a4f', '#24557a', '#c9872a'];
 const SUN = new THREE.Vector3(.3, .52, -.8).normalize();
 const rnd = (n: number) => (Math.random() - .5) * 2 * n, clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
@@ -24,9 +27,9 @@ type Piece = 'chunk' | 'sheet' | 'wheel' | 'sliver';
 type Shard = { kind: Piece; x: number; y: number; z: number; vx: number; vy: number; vz: number; s: THREE.Vector3; q: THREE.Quaternion; ax: THREE.Vector3; w: number; colour: string; life: number };
 type Spark = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; colour: string };
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), E = new THREE.Euler(), A = new THREE.Vector3(), X = new THREE.Vector3(0, 0, 1);
-const STUFF = ['lamp', 'tree', 'post', 'bin', 'bench', 'cone', 'barrier', 'table', 'shelf', 'stall'] as const;
+const STUFF = ['lamp', 'post', 'bin', 'bench', 'cone', 'barrier', 'table', 'shelf', 'stall'] as const;
 /** What also comes as a plainer model for further away. Cars keep the better one for longer. */
-const CARS = ['saloon', 'suv', 'taxi', 'bus'] as const, BUSY = [...CARS, 'lamp', 'tree', 'bench', 'table', 'shelf', 'stall'] as const;
+const CARS = ['saloon', 'suv', 'taxi', 'bus'] as const, BUSY = [...CARS, 'lamp', 'bench', 'table', 'shelf', 'stall'] as const;
 type Solid = typeof STUFF[number] | typeof CARS[number] | Piece | 'hero' | 'ship' | 'frame' | 'gable' | 'hall';
 /** Slight differences in how the same clothes look on different people, as if washed more or less often. */
 const WASH = ['#ffffff', '#c9c4bd', '#e6eaf2', '#a9a6a6', '#f2e2d2', '#cfd8cf'];
@@ -37,7 +40,7 @@ export class Street {
   private shared: Shared = { bend: { value: new THREE.Vector2() }, flip: { value: 1 }, far: { value: 0 }, lamps: { value: 0 }, haze: { value: new THREE.Color(DISTRICTS[0].haze) }, edge: { value: new THREE.Color(EDGE) }, noise: { value: noise() }, rooms: { value: Array.from({ length: ROOMS }, () => new THREE.Vector4()) } };
   private heat = { value: 0 }; private time = { value: 0 }; private me = { value: new THREE.Vector3() }; private sides = { value: Array.from({ length: JUNCTIONS }, () => 9999) };
   private mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private road: THREE.Mesh; private own: Record<string, THREE.IUniform>;
-  private solids: Record<Solid, Batch>; private plain: Record<typeof BUSY[number], Batch>; private folk: Batch[]; private moves: ReturnType<typeof folk>; private shade: Batch; private walls: Batch; private panes: Batch; private vaults: Batch; private signs: Batch; private sparks: Batch; private marks: Batch; private flames: Flames; private glow: Puffs;
+  private solids: Record<Solid, Batch>; private plain: Record<typeof BUSY[number], Batch>; private folk: Batch[]; private moves: ReturnType<typeof folk>; private shade: Batch; private walls: Batch; private tall: Mixed[]; private trees: Mixed[]; private panes: Batch; private vaults: Batch; private signs: Batch; private sparks: Batch; private marks: Batch; private flames: Flames; private glow: Puffs;
   private dome: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private env: THREE.WebGLRenderTarget; private sky: THREE.WebGLRenderTarget; private jets: THREE.Mesh[] = [];
   private shards: Shard[] = []; private hot: Spark[] = []; private scars: { x: number; z: number; w: number; l: number; turn: number }[] = [];
   private skyline: { x: number; z: number; hx: number; hz: number; h: number; style: number; colour: string }[] = [];
@@ -67,15 +70,18 @@ export class Street {
 
     const m = solid(shared), batch = (g: THREE.BufferGeometry, most: number, casts = true) => new Batch(g, m, most, scene, casts);
     this.solids = {
-      lamp: batch(kit.model('lamp'), 40), tree: batch(model.tree(), 70), post: batch(kit.model('post'), 16), bin: batch(kit.model('bin'), 40), bench: batch(kit.model('bench'), 40), cone: batch(kit.model('cone'), 30), barrier: batch(kit.model('barrier'), 12), table: batch(model.table(kit), 60), shelf: batch(model.shelf(kit), 60), stall: batch(model.stall(kit), 40),
+      lamp: batch(kit.model('lamp'), 40), post: batch(kit.model('post'), 16), bin: batch(kit.model('bin'), 40), bench: batch(kit.model('bench'), 40), cone: batch(kit.model('cone'), 30), barrier: batch(kit.model('barrier'), 12), table: batch(model.table(kit), 60), shelf: batch(model.shelf(kit), 60), stall: batch(model.stall(kit), 40),
       saloon: batch(kit.model('saloon'), 16), suv: batch(kit.model('suv'), 16), taxi: batch(kit.model('taxi'), 16), bus: batch(kit.model('bus'), 8), hero: batch(kit.model('hero'), 1), ship: batch(model.ship(), 1), frame: batch(model.frame(), 160), gable: batch(model.gable(), 60), hall: batch(model.hall(), 2),
       chunk: batch(model.chunk(), 260, !plain), sheet: batch(model.sheet(), 90, !plain), wheel: batch(kit.model('wheel'), 40), sliver: batch(model.sliver(), 300, false),
     };
     // Everyone three times over: as they look close by, further off, and in the distance.
     this.moves = folk(shared, kit); this.folk = [0, 1, 2].flatMap((level) => kit.crowd.people.map((_, who) => { const b = new Batch(kit.person(who, level), this.moves.cloth, 50, scene, level < 2); b.mesh.customDepthMaterial = this.moves.shadow; return b; }));
     const { PLAIN } = model, far = (name: Parameters<Kit['model']>[0], most: number, casts = true) => batch(kit.model(name, true), most, casts);
-    this.plain = { saloon: far('saloon', 16), suv: far('suv', 16), taxi: far('taxi', 16), bus: far('bus', 8), lamp: far('lamp', 40), tree: batch(PLAIN.tree(), 80), bench: far('bench', 40, false), table: batch(PLAIN.table(kit), 60, false), shelf: batch(PLAIN.shelf(), 60, false), stall: batch(PLAIN.stall(kit), 40, false) };
+    this.plain = { saloon: far('saloon', 16), suv: far('suv', 16), taxi: far('taxi', 16), bus: far('bus', 8), lamp: far('lamp', 40), bench: far('bench', 40, false), table: batch(PLAIN.table(kit), 60, false), shelf: batch(PLAIN.shelf(), 60, false), stall: batch(PLAIN.stall(kit), 40, false) };
     this.walls = new Batch(model.block(), facade(shared), 340, scene); this.signs = new Batch(new THREE.PlaneGeometry(1, 1), sign(shared, SIGNS), 24, scene, false); this.signs.mesh.receiveShadow = false;
+    // Buildings and trees: a set with shadows, and one further off without.
+    const stone = masonry(shared), leafy = foliage(shared, kit), { houses, trees } = kit.town, shapes = HOUSES.flatMap(({ name }) => { const { whole, above = whole } = houses[name]; return [...whole.levels, ...above.levels]; });
+    this.tall = [true, false].map((cast) => new Mixed(shapes, stone, 70, scene, cast)); this.trees = [true, false].map((cast) => new Mixed(trees.flat(), leafy, 80, scene, cast));
     const clear = glass(shared); this.panes = new Batch(model.pane(), clear, 160, scene, false); this.vaults = new Batch(model.vault(), clear, 2, scene, false); this.panes.mesh.renderOrder = this.vaults.mesh.renderOrder = 3; this.panes.mesh.receiveShadow = this.vaults.mesh.receiveShadow = false;
     this.sparks = new Batch(new THREE.BoxGeometry(1, 1, 1), lit(shared, 6), 260, scene, false); this.sparks.mesh.receiveShadow = false; this.sparks.mesh.renderOrder = 4;
     this.flames = new Flames(phone ? 120 : 220, shared, scene); this.glow = new Puffs(phone ? 160 : 260, true, scene); this.glow.bend.value = shared.bend.value; this.glow.flip = shared.flip;
@@ -142,20 +148,21 @@ export class Street {
 
   /** Everything built. Shops are a shell: rooms above, a floor below, and nothing but glass between, with the glass drawn as things. */
   private town(go: number) {
-    const { race, walls, solids, signs, shared } = this; walls.start(); signs.start(); this.vaults.start(); let room = 0;
+    const { race, walls, solids, signs, shared } = this; walls.start(); signs.start(); this.vaults.start(); this.tall.forEach((t) => t.start()); let room = 0;
     const put = (x: number, y: number, z: number, w: number, h: number, l: number, colour: string, kind: number) => walls.add(x, y, z, w, h, l, colour, 0, kind), roof = (b: { x: number; z: number; hx: number; hz: number; h: number }, style: number, n: number) => {
       if (style > 1) { put(b.x, b.h, b.z, b.hx * 1.1, 2.6, b.hz * .9, '#8d8a84', 4); return; }
       if (b.h > 24) return; solids.gable.add(b.x, b.h, b.z, b.hx * 2 + .5, 3.4, b.hz * 2, '#ffffff'); for (const d of [-.7, .6]) put(b.x - Math.sign(b.x) * 2.4, b.h, b.z + b.hz * d + fixed(n), 1.1, 4, .8, '#7d4334', 4);
     };
     for (const b of this.skyline) { b.z += go; if (b.z > 40) b.z -= b.x * b.x > 1600 ? 325 : 320; if (b.z < -ROAD.ahead - 12) continue; put(b.x, 0, b.z, b.hx * 2, b.h, b.hz * 2 - .3, b.colour, b.style + fixed(b.h) * .98); roof(b, b.style, b.h); }
     for (const b of race.buildings) {
-      if (b.z + b.hz < -ROAD.ahead) continue; const look = b.style + fixed(b.colour + b.h) * .98, colour = this.wall(b.style, b.colour);
-      if (b.place === 'house') { put(b.x, 0, b.z, b.hx * 2, b.h, b.hz * 2, colour, look); roof(b, b.style, b.h); continue; }
+      if (b.z + b.hz < -ROAD.ahead) continue;
+      if (b.place === 'house') { this.raise(b.style, false, b.x, 0, b.z, b.hz, b.h, b.colour); continue; }
       if (room < ROOMS) shared.rooms.value[room++].set(b.x, b.z, b.hx, b.hz);
       put(b.x, 0, b.z, b.hx * 2, .03, b.hz * 2, '#ffffff', 5);
       if (b.place === 'hall') { solids.hall.add(0, 0, b.z, 1, 1, 1, '#ffffff'); this.vaults.add(0, 0, b.z, 1, 1, 1, '#ffffff'); for (const d of [-1, 1]) signs.add(0, 6.9, b.z + d * (b.hz + .25), 8.6, 1.7, 1, '#ffd9a0', d > 0 ? 0 : Math.PI, b.word); continue; }
       const s = Math.sign(b.x), street = s * ROAD.front, dark = ['#24352f', '#23303d', '#47201b', '#33302b'][b.colour % 4], glowing = ['#ffd08a', '#ffe9c8', '#ffb09a'][b.colour % 3];
-      put(b.x, 4.5, b.z, b.hx * 2, b.h - 4.5, b.hz * 2, colour, look); roof(b, b.style, b.h); put(street, 4.42, b.z, .5, .95, b.hz * 2 + .1, dark, 4); put(s * (ROAD.front + 14.1), 0, b.z, .2, 4.5, b.hz * 2, '#cdbb9c', 4);
+      const n = Math.round(b.hz * 2 / HOUSES[b.style].long), hz = b.hz / n; for (let i = 0; i < n; i++) this.raise(b.style, true, b.x, 4.6, b.z + b.hz - (i * 2 + 1) * hz, hz, b.h - 4.6, b.colour);
+      put(b.x, 4.5, b.z, b.hx * 2 - .1, .2, b.hz * 2 - .1, '#8d8a84', 4); put(street, 4.42, b.z, .5, .95, b.hz * 2 + .1, dark, 4); put(s * (ROAD.front + 14.1), 0, b.z, .2, 4.5, b.hz * 2, '#cdbb9c', 4);
       for (const x of [0, 14]) for (const d of [-1, 1]) put(street + s * x, 0, b.z + d * (b.hz - .1), .4, 4.5, .4, dark, 4);
       for (const d of [-.5, .5]) signs.add(street - s * .27, 4.9, b.z + d * b.hz, 4.6, .8, 1, glowing, -s * Math.PI / 2, b.word);
       for (const d of [.96, -.1]) { signs.add(street - s * 1.45, 5.95, b.z + d * b.hz, 2.3, .8, 1, glowing, 0, b.word); put(street - s * 1.45, 5.5, b.z + d * b.hz - .08, 2.4, .9, .1, dark, 4); }
@@ -163,12 +170,17 @@ export class Street {
     for (; room < ROOMS; room++) shared.rooms.value[room].set(0, 0, 0, 0);
     for (const p of race.parks) put(p.x, 0, p.z, p.hx * 2, .06, p.hz * 2, '#ffffff', 6);
     this.sides.value.fill(9999); race.junctions.slice(0, JUNCTIONS).forEach((j, i) => { this.sides.value[i] = j.z; });
-    walls.done(); signs.done(); this.vaults.done();
+    walls.done(); signs.done(); this.vaults.done(); this.tall.forEach((t) => t.done());
+  }
+  /** One of the downloaded buildings, fitted to its plot. `above` leaves out the ground floor. */
+  private raise(style: number, above: boolean, x: number, y: number, z: number, hz: number, h: number, colour: number) {
+    const { whole, above: upper = whole } = this.kit.town.houses[HOUSES[style].name], b = above ? upper : whole, front = z + hz, far = front < -(this.phone || this.seeing ? CFG.tallPhone : CFG.tall);
+    this.tall[front > -CFG.shade ? 0 : 1].pose(style * 4 + (above ? 2 : 0) + (far ? 1 : 0), V.set(x, y, z), Q.setFromAxisAngle(A.set(0, 1, 0), -Math.sign(x) * Math.PI / 2), S.set(hz * 2 / b.long, h / b.tall, 1), this.wall(PAINTED[style], colour), fixed(colour + h));
   }
 
   private things(dt: number, go: number) {
     const { solids, plain, race, folk, panes, shade } = this, lights: [number, number, number, number, string, number][] = [], all = [...Object.values(solids), ...Object.values(plain), ...folk, panes, shade], light = this.phone || this.seeing, close = light ? CFG.closePhone : CFG.close, [clear, seen] = light ? CFG.personPhone : CFG.person;
-    all.forEach((b) => b.start()); this.town(go);
+    all.forEach((b) => b.start()); this.trees.forEach((t) => t.start()); this.town(go);
     for (const t of race.things) {
       if (t.z < -ROAD.ahead) continue;
       if (t.kind === 'person') {
@@ -182,14 +194,17 @@ export class Street {
         if (!t.loose && near) { const bus = t.kind === 'bus', l = Math.max(t.hx, t.hz) + (bus ? .05 : -.08), w = bus ? .95 : .6; for (const d of [-w, w]) { lights.push([t.x + c * d + s * l, bus ? 1.1 : .78, t.z - s * d + c * l, .7, '#ff2a1c', .4]); if (c < .3) lights.push([t.x + c * d - s * l, bus ? .8 : .58, t.z - s * d - c * l, 1, '#fff0d8', .5]); } }
         else if (t.loose && t.z > -70 && Math.random() < dt * 9) this.dust(t.x + rnd(.4), t.y + .5, t.z - c, 0, .7);
       } else if (t.kind === 'glass') { const turn = t.hz > t.hx ? Math.PI / 2 : 0, wide = Math.max(t.hx, t.hz) / 1.36; solids.frame.add(t.x, t.y, t.z, wide, 1, 1, '#ffffff', turn); panes.add(t.x, t.y, t.z, wide, 1, 1, '#ffffff', turn); }
-      else {
-        Q.setFromEuler(E.set(t.turn, t.face, 0, t.loose ? 'XYZ' : 'YXZ')); const size = t.kind === 'tree' ? .85 + fixed(t.colour) * .3 : 1; (t.z < -close && t.kind in plain ? plain[t.kind as keyof typeof plain] : solids[t.kind]).pose(V.set(t.x, t.y * (t.loose ? 1 : size), t.z), Q, S.setScalar(size), t.kind === 'stall' ? AWNING[t.colour % 4] : COATS[t.colour % 24]);
+      else if (t.kind === 'tree') {
+        const size = .85 + fixed(t.colour) * .3; Q.setFromEuler(E.set(t.turn, t.loose ? t.face : t.colour * 2.4, 0, t.loose ? 'XYZ' : 'YXZ')); A.set(0, -t.hy, 0).applyQuaternion(Q); if (t.z > -90) shade.add(t.x, .04, t.z, 3.4, 1, 3.4, '#ffffff');
+        this.trees[t.z > -CFG.shade ? 0 : 1].pose(t.colour % 2 * 2 + (t.z < -close ? 1 : 0), V.set(t.x, t.y, t.z).add(A), Q, S.setScalar(size), LEAVES[t.colour % LEAVES.length]);
+      } else {
+        Q.setFromEuler(E.set(t.turn, t.face, 0, t.loose ? 'XYZ' : 'YXZ')); (t.z < -close && t.kind in plain ? plain[t.kind as keyof typeof plain] : solids[t.kind]).pose(V.set(t.x, t.y, t.z), Q, S.setScalar(1), t.kind === 'stall' ? AWNING[t.colour % 4] : COATS[t.colour % 24]);
         if (t.kind === 'lamp' && !t.loose && t.z > -170) lights.push([t.x - Math.cos(t.face) * 1.75, 6.42, t.z, 1.7, '#ffbf78', .5]);
       }
     }
     for (const b of this.shards) solids[b.kind].pose(V.set(b.x, b.y, b.z), b.q, S.copy(b.s).multiplyScalar(Math.min(1, b.life * 2.5, Math.max(.05, (5 - b.z) / 7))), b.colour);
     this.me.value.set(race.x, race.y, 0); this.hero(dt); shade.add(race.x, .04, 0, 3, 1, 5.8, '#ffffff', this.yaw);
-    all.forEach((b) => b.done());
+    all.forEach((b) => b.done()); this.trees.forEach((t) => t.done());
     return lights;
   }
   /** The player's own car, leaning on its springs and pointing where it is going. */
@@ -266,7 +281,7 @@ export class Street {
   }
   load() { const { calls, triangles } = this.gl.info.render; return { calls, triangles, shards: this.shards.length, things: this.race.things.length, ratio: this.ratio, level: this.level }; }
   dispose() {
-    this.scene.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; o.geometry.dispose(); for (const m of [o.material].flat()) { m.map?.dispose(); m.dispose(); } if (o instanceof THREE.InstancedMesh) o.dispose(); });
+    this.scene.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; o.geometry.dispose(); for (const m of [o.material].flat()) { m.map?.dispose(); m.dispose(); } if (o instanceof THREE.InstancedMesh || o instanceof THREE.BatchedMesh) o.dispose(); });
     this.moves.shadow.dispose(); this.moves.frames.dispose(); this.lens.dispose(); this.mirror.dispose(); this.env.dispose(); this.sky.dispose(); this.shared.noise.value.dispose(); this.sun.shadow.map?.dispose(); this.gl.dispose();
   }
 }

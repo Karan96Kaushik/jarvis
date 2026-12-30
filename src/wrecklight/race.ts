@@ -31,8 +31,14 @@ export type Thing = {
   kind: Kind; x: number; y: number; z: number; hx: number; hy: number; hz: number; colour: number;
   vx: number; vy: number; vz: number; face: number; loose: number; spin: number; turn: number; stride: number; nerve: number; flee: number; pace: number; turning: number; used?: boolean;
 };
+/** The buildings along the street: how long and tall each is in metres before it is fitted to its plot, which must match the models. `upper` is the height without the ground floor, for the ones that can stand over a shop; `grand` ones keep to their own blocks. */
+export const HOUSES = [
+  { name: 'villa', long: 12.2, tall: 14.8, upper: 9.7 }, { name: 'narrow', long: 7.9, tall: 14.8 }, { name: 'gabled', long: 16, tall: 16.6, upper: 13.1 }, { name: 'cottage', long: 11.2, tall: 14, upper: 10.3 }, { name: 'merchant', long: 10.8, tall: 14.9 },
+  { name: 'flats', long: 16.3, tall: 23, grand: true }, { name: 'offices', long: 11.2, tall: 29.5, grand: true }, { name: 'tower', long: 12.4, tall: 40.8, grand: true },
+] as const satisfies readonly { name: string; long: number; tall: number; upper?: number; grand?: boolean }[];
+const OVER = HOUSES.flatMap((h, i) => ('upper' in h ? [{ style: i, upper: h.upper }] : []));
 export type Place = 'house' | 'shop' | 'hall';
-/** `open` ones are drawn as a shell; their glass and what is inside are Things. `word` is the sign. */
+/** `open` ones are drawn as a shell; their glass and what is inside are Things. `style` is the place in HOUSES, and `word` the sign. */
 export type Building = { place: Place; x: number; z: number; hx: number; hz: number; h: number; style: number; colour: number; word: number; open: boolean; been?: boolean };
 export type Patch = { z: number; x: number; hx: number; hz: number };
 export type Happening =
@@ -223,17 +229,23 @@ export class Race {
     if (this.buildings.some((b) => b.place === 'hall' && Math.abs(b.z - z) < b.hz + CFG.junction + 6) || this.things.some((t) => Math.abs(t.z - z) < 13 && Math.abs(t.x - x) < 2.4)) return;
     this.add(bus ? 'bus' : 'car', x, z, { face: away ? 0 : Math.PI, vz: way * pace, pace, nerve: r() });
   }
-  private house(side: number, z: number, hz: number, inner = CFG.front) {
-    const r = this.random, grand = Math.floor(this.built / 3) % 3 === 1, style = grand ? 2 + Math.floor(r() * 2) : Math.floor(r() * 3.2) % 4;
-    this.buildings.push({ place: 'house', x: side * (inner + 7), z, hx: 7, hz, h: grand ? 20 + r() * 26 : 11 + r() * 11, style, colour: Math.floor(r() * 24), word: 0, open: false });
+  /** A row of buildings that fills `long` metres. Tries a few, and keeps the one that needs the least stretching. */
+  private houses(side: number, z: number, long: number, inner = CFG.front) {
+    const r = this.random, grand = Math.floor(this.built / 3) % 3 === 1; let row: number[] = [1], best = Infinity;
+    for (let t = 0; t < 12; t++) {
+      const pick: number[] = []; let sum = 0;
+      while (long - sum > 4) { const fit = HOUSES.flatMap((h, i) => (('grand' in h) === (grand && long > 30) && h.long < (long - sum) * 1.15 ? [i] : [])), other = fit.filter((i) => i !== pick.at(-1)), from = other.length ? other : fit; if (!from.length) break; const i = from[Math.floor(r() * from.length)]; pick.push(i); sum += HOUSES[i].long; }
+      const off = sum ? Math.abs(Math.log(long / sum)) : Infinity; if (off < best) { best = off; row = pick; }
+    }
+    const k = long / row.reduce((s, i) => s + HOUSES[i].long, 0); let at = z;
+    for (const style of row) { const hz = HOUSES[style].long * k / 2; this.buildings.push({ place: 'house', x: side * (inner + 7), z: at - hz, hx: 7, hz, h: HOUSES[style].tall * Math.sqrt(k) * (.94 + r() * .14), style, colour: Math.floor(r() * 24), word: 0, open: false }); at -= hz * 2; }
   }
-  private houses(side: number, z: number, long: number) { const n = Math.max(1, Math.round(long / 15)); for (let i = 0; i < n; i++) this.house(side, z - (i + .5) * long / n, long / n / 2); }
   /** A row of panes from one point to another, along x or along z. */
   private panes(x0: number, z0: number, x1: number, z1: number) { const long = Math.hypot(x1 - x0, z1 - z0), n = Math.round(long / 2.8), along = Math.abs(z1 - z0) > 1; for (let i = 0; i < n; i++) { const f = (i + .5) / n, half = long / n / 2 - .03; this.add('glass', x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, along ? { hx: .07, hz: half } : { hx: half, hz: .07 }); } }
   /** A shop with nothing but glass between the inside and the street. `near` is false when it leans on the building before it. */
   private shop(side: number, z: number, near: boolean) {
-    const r = this.random, hz = 14, word = 1 + Math.floor(r() * (SIGNS.length - 1)), a = side * CFG.front, b = side * (CFG.front + 14), seated = SEATED.has(word);
-    this.buildings.push({ place: 'shop', x: side * (CFG.front + 7), z, hx: 7, hz, h: 10 + r() * 8, style: Math.floor(r() * 2), colour: Math.floor(r() * 24), word, open: true });
+    const r = this.random, hz = 14, over = OVER[Math.floor(r() * OVER.length)], word = 1 + Math.floor(r() * (SIGNS.length - 1)), a = side * CFG.front, b = side * (CFG.front + 14), seated = SEATED.has(word);
+    this.buildings.push({ place: 'shop', x: side * (CFG.front + 7), z, hx: 7, hz, h: 4.5 + over.upper * (.95 + r() * .12), style: over.style, colour: Math.floor(r() * 24), word, open: true });
     this.panes(a, z + hz, a, z - hz); this.panes(a, z - hz, b, z - hz); if (near) this.panes(a, z + hz, b, z + hz);
     for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) if (r() < .85) this.add(seated ? 'table' : 'shelf', side * (15 + k * 3.7), z + 9 - i * 6 + (r() - .5));
     for (let i = 0; i < 5; i++) this.person(side * (13.5 + r() * 10.5), z + (r() - .5) * 24);
@@ -253,7 +265,7 @@ export class Race {
 
     if (what === 'hall') {
       const hz = 17, at = z - hz; this.buildings.push({ place: 'hall', x: 0, z: at, hx: 13, hz, h: 11, style: 0, colour: 0, word: 0, open: true });
-      for (const s of [-1, 1]) { this.house(s, at + 8.5, 8.5, 13); this.house(s, at - 8.5, 8.5, 13); }
+      for (const s of [-1, 1]) this.houses(s, z, hz * 2, 13);
       this.panes(-12.6, z - .2, 12.6, z - .2); this.panes(-12.6, z - hz * 2 + .2, 12.6, z - hz * 2 + .2);
       for (let i = 0; i < 4; i++) for (const x of [-9.4, -5.6, -1.9, 1.9, 5.6, 9.4]) if (r() < .55) this.add('stall', x + (r() - .5) * .6, z - 6 - i * 7.2);
       for (let i = 0; i < 14; i++) this.person((r() - .5) * 22, z - 3 - r() * 28);

@@ -66,15 +66,8 @@ export function ship() {
     ]),
   ].map((g) => { if (g.boundingBox === null) g.computeBoundingBox(); return g; }));
 }
-const LEAF: Finish = { colour: '#4d6b24', rough: .9 }, WOOD: Finish = { colour: '#6e4a2c', rough: .75 }, IRON: Finish = { colour: '#1c2422', rough: .5, metal: .5 }, WHITE: Finish = { colour: '#e9e4d8', rough: .6 };
+const WOOD: Finish = { colour: '#6e4a2c', rough: .75 }, IRON: Finish = { colour: '#1c2422', rough: .5, metal: .5 }, WHITE: Finish = { colour: '#e9e4d8', rough: .6 };
 /** Street furniture. Everything is built around its own middle, because it can be knocked over. */
-export function tree() {
-  const v = new THREE.Vector3(), ball = (r: number, x: number, y: number, z: number, colour: string) => {
-    const g = new THREE.IcosahedronGeometry(r, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + .16 * Math.sin(v.x * 5.1 + x * 9) * Math.sin(v.y * 6.3 + 1) + .11 * Math.sin(v.z * 11 + v.x * 8) + .06 * Math.sin(v.y * 19 + v.z * 17); p.setXYZ(i, v.x * k, v.y * k, v.z * k); }
-    return part(g, { ...LEAF, colour }, x, y, z);
-  };
-  return join([part(new THREE.CylinderGeometry(.08, .15, 2.8, 9), { ...WOOD, colour: '#4b3a2b' }, 0, -1.3), part(new THREE.CylinderGeometry(.03, .07, 1.3, 6).rotateZ(.6), { ...WOOD, colour: '#4b3a2b' }, -.36, .3), ball(1.15, 0, 1.25, 0, '#52702a'), ball(.85, .75, .85, .3, '#476422'), ball(.8, -.72, .95, -.25, '#5d7c30'), ball(.72, .1, 2.05, -.2, '#688636'), ball(.62, -.2, .7, .75, '#3f5a1e')]);
-}
 /** A downloaded model with a few things made here added to it. */
 const dress = (g: THREE.BufferGeometry, ...more: THREE.BufferGeometry[]) => { const whole = g.toNonIndexed(), way = whole.attributes.normal; whole.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from({ length: way.count * 3 }, (_, i) => way.getComponent(Math.floor(i / 3), i % 3)), 3)); whole.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(way.count * 2), 2)); g.dispose(); return join([whole, ...more]); };
 /** A café table, with a chair on each side. */
@@ -94,7 +87,6 @@ export function stall(kit: Kit) {
 
 /** Plainer ones, for when they are too far away to tell. */
 export const PLAIN = {
-  tree: () => join([part(new THREE.CylinderGeometry(.08, .15, 2.8, 5, 1, true), { ...WOOD, colour: '#4b3a2b' }, 0, -1.3), ...([[1.2, 0, 1.25, 0, '#52702a'], [.92, .7, .95, .2, '#476422'], [.88, -.7, 1, -.2, '#5d7c30'], [.75, 0, 2.05, -.1, '#688636']] as const).map(([r, x, y, z, colour]) => part(new THREE.IcosahedronGeometry(r, 1), { ...LEAF, colour }, x, y, z))]),
   table: (kit: Kit) => dress(kit.model('table', true), ...both((d) => [part(bar(.38, .5, .38), { colour: '#ffffff', paint: 1, rough: .7 }, d * .68, -.24), part(bar(.04, .46, .36), { colour: '#ffffff', paint: 1, rough: .7 }, d * .87, .22)])),
   shelf: () => join([...BOARDS.map((y) => part(bar(.82, .05, 2.94), WOOD, 0, y)), ...both((d) => [-1.44, 1.44].map((z) => part(bar(.05, 1.98, .05), GUN, d * .38, 0, z))), ...BOARDS.slice(0, 3).flatMap((y, j) => [-1.08, -.36, .36, 1.08].map((z, i) => part(bar(.62, .34, .66), { colour: GOODS[(i * 3 + j * 5) % 8], rough: .6 }, 0, y + .19, z)))]),
   stall: (kit: Kit) => dress(kit.model('stall', true), ...['#e0561b', '#c9261c', '#7fa52a', '#e8b423'].map((colour, i) => part(bar(.46, .2, .6), { colour, rough: .5 }, -.81 + i * .54, -.08, 0))),
