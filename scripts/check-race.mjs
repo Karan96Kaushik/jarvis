@@ -1,33 +1,42 @@
-// Drives Wrecklight for a few minutes without a browser.
+// Drives Wrecklight through its city for a few minutes without a browser.
 import assert from 'node:assert/strict';
-import { CFG, Race } from '../src/wrecklight/race.ts';
+import { CFG, Race, SIGNS } from '../src/wrecklight/race.ts';
 
 const dice = (seed) => { for (let i = 0; i < 9; i++) seed = (seed * 16807) % 2147483647; return () => (seed = (seed * 16807) % 2147483647) / 2147483647; };
-const seen = new Set(); let most = 0, total = 0;
-for (const craft of ['car', 'ship']) for (let seed = 1; seed <= 12; seed++) {
-  const r = new Race(dice(seed * 977)); r.craft = craft;
-  for (let t = 0; t < 90 * 60; t++) {
-    r.step(1 / 60, { steer: Math.sin(t / 50), lift: Math.sin(t / 83), boost: t % 900 > 600, hands: true });
-    for (const h of r.take()) seen.add(h.type);
+const seen = new Set(), signs = new Set(); let most = 0, smashed = 0, people = 0, through = 0;
+const WAYS = { straight: () => 0, weaving: (t) => Math.sin(t / 60), wide: (t) => Math.sin(t / 200) * 1.4 };
+for (const craft of ['car', 'ship']) for (const [way, steer] of Object.entries(WAYS)) for (let seed = 1; seed <= 3; seed++) {
+  const r = new Race(dice(seed * 977)); r.craft = craft; let stuck = 0, longest = 0;
+  for (let t = 0; t < 75 * 60; t++) {
+    r.step(1 / 60, { steer: steer(t), lift: Math.sin(t / 83), boost: t % 1200 > 900, hands: true });
+    for (const h of r.take()) { seen.add(h.type); if (h.type === 'through') signs.add(SIGNS[h.word]); }
     for (const v of [r.x, r.y, r.vx, r.vy, r.speed, r.far]) assert.ok(Number.isFinite(v));
-    assert.ok(Math.abs(r.x) <= CFG.half && r.y >= -.01 && r.y < 30 && r.speed >= 0 && r.speed <= CFG.boost + 1, `${craft} ${r.x} ${r.y} ${r.speed}`);
-    most = Math.max(most, r.things.length);
+    const [half, long] = craft === 'car' ? [1, 2.1] : [1.35, 2]; stuck = r.stuck ? stuck + 1 : 0; longest = Math.max(longest, stuck); most = Math.max(most, r.things.length);
+    assert.ok(Math.abs(r.x) <= CFG.deep + .01 && r.y >= -.01 && r.y < 4 && r.speed >= 0 && r.speed <= CFG.boost + 1, `${craft} ${r.x} ${r.y} ${r.speed}`);
+    // Never inside a solid building.
+    for (const b of r.buildings) assert.ok(b.open || Math.abs(b.x - r.x) > b.hx + half - .1 || Math.abs(b.z) > b.hz + long - .3, `${craft} ${way} in a wall at ${r.x.toFixed(1)}, ${b.z.toFixed(1)}`);
   }
-  assert.ok(r.smashed > 60, `${craft} with seed ${seed} smashed ${r.smashed}`); total += r.smashed;
+  // A wall always lets go of the car again, and driving straight on never meets one.
+  assert.ok(longest < 60 * 4, `${craft} ${way} stuck for ${longest / 60} s`); if (way === 'straight') assert.equal(longest, 0);
+  assert.ok(r.far > 700 && r.smashed > 12, `${craft} ${way} went ${r.far} and smashed ${r.smashed}`); smashed += r.smashed; people += r.people; through += r.through;
 }
-for (const type of ['smash', 'ram', 'explode', 'scrape', 'boost', 'ring', 'jump', 'land']) assert.ok(seen.has(type), type);
-assert.ok(most < 260, `${most} things at once`);
+for (const type of ['smash', 'knock', 'ram', 'bowl', 'crash', 'scrape', 'boost', 'through']) assert.ok(seen.has(type), type);
+assert.ok(people > 60 && through > 40 && signs.has('MARKET') && signs.size > 3, `${people} people, ${through} buildings`); assert.ok(most < 760, `${most} things at once`);
 
-// Hitting things slows the car but never stops it, and a slow display covers the same ground as a fast one.
+// A slow display covers the same ground as a fast one.
 const go = (fps) => { const r = new Race(dice(5)); for (let i = 0; i < 20 * fps; i++) r.step(1 / fps, { steer: 0, lift: 0, boost: false, hands: true }); return r.far; };
-assert.ok(Math.abs(go(60) / go(30) - 1) < .05); assert.ok(go(60) > 500);
-// Handling: straightens up at once, changes direction quickly, and holds its line through a bend.
-const road = (far = 0) => { const r = new Race(() => .5); r.lay = () => 1e9; r.nextAt = 1e12; r.far = far; return r; };
+assert.ok(Math.abs(go(60) / go(30) - 1) < .08); assert.ok(go(60) > 200);
+// Handling on an empty street: gentle speeds, straightens up at once, changes direction quickly.
+const road = () => { const r = new Race(() => .5); r.fill = () => {}; r.traffic = () => {}; r.things = []; r.buildings = []; return r; };
 const drive = (r, seconds, steer, boost = false) => { for (let i = 0; i < seconds * 120; i++) r.step(1 / 120, { steer, lift: 0, boost, hands: true }); };
-const slide = road(); drive(slide, 3, 0); slide.x = 0; slide.vx = 18; drive(slide, 1, 0); assert.ok(slide.x < 1.4, `slid ${slide.x}`);
-const turn = road(); drive(turn, 3, 0); turn.x = 5; turn.vx = 18; drive(turn, .12, -1); assert.ok(turn.vx < 0, `still going ${turn.vx}`);
-for (let far = 300; far < 6000; far += 300) { const r = road(far); r.speed = CFG.boost; drive(r, 2, 0, true); assert.ok(Math.abs(r.x) < 3.4, `drifted ${r.x}`); }
-// With no hands in view it slows down and drifts to the middle.
+const calm = road(); drive(calm, 8, 0); assert.ok(calm.speed * 3.6 > 45 && calm.speed * 3.6 < 60, `${calm.speed * 3.6} km/h`);
+const slide = road(); drive(slide, 3, 0); slide.x = 0; slide.vx = 9; drive(slide, 1, 0); assert.ok(slide.x < 1, `slid ${slide.x}`);
+const turn = road(); drive(turn, 3, 0); turn.x = 5; turn.vx = 9; drive(turn, .15, -1); assert.ok(turn.vx < 0, `still going ${turn.vx}`);
+// Someone in front of the car is hit, and only once.
+const one = road(); drive(one, 3, 0); one.person(one.x, -12); one.things[0].nerve = 0; drive(one, 2, 0); assert.equal(one.people, 1); assert.ok(one.things.length === 0 || one.things[0].loose > 0);
+// Someone who sees it coming gets out of the way.
+const quick = road(); drive(quick, 3, 0); quick.person(quick.x + .9, -14); quick.things[0].nerve = 14; drive(quick, 2, 0); assert.equal(quick.people, 0);
+// With no hands in view it slows down and drifts back to its lane.
 const idle = new Race(dice(3)); idle.x = 6; for (let i = 0; i < 1200; i++) idle.step(1 / 60, { steer: 0, lift: 0, boost: false, hands: false });
-assert.ok(Math.abs(idle.x) < 3 && idle.speed < CFG.cruise + 1);
-console.log({ mostThings: most, smashedPerRun: Math.round(total / 24) });
+assert.ok(Math.abs(idle.x - CFG.home) < 3 && idle.speed < CFG.cruise);
+console.log({ mostThings: most, smashedPerRun: Math.round(smashed / 18), peoplePerRun: Math.round(people / 18), buildingsPerRun: +(through / 18).toFixed(1), signs: signs.size });

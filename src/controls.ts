@@ -22,9 +22,9 @@ export const CONTROLS: Record<Game, { hands: Rows; mouse?: Rows; touch?: Rows; k
     keys: [['1 to 7', 'Choose a tool'], ['Ctrl or Cmd, Z', 'Undo'], ['D', 'Speed figures']],
   },
   wrecklight: {
-    hands: [['Hold up both hands', 'Take the wheel'], ['Tilt them', 'Steer'], ['Push forward', 'Boost'], ['Raise or lower', 'Climb, in the ship']],
-    mouse: [['Hold and point', 'Steer']],
-    touch: [['Slide a finger', 'Steer'], ['Hold Boost', 'Go faster'], ['Slide up or down', 'Climb, in the ship']],
+    hands: [['Hold up both hands', 'Take the wheel'], ['Tilt them', 'Steer'], ['Push forward', 'Boost'], ['Raise or lower', 'Climb, in the ship'], ['Aim at lit glass', 'Drive through a shop']],
+    mouse: [['Hold and point', 'Steer'], ['Aim at lit glass', 'Drive through a shop']],
+    touch: [['Slide a finger', 'Steer'], ['Hold Boost', 'Go faster'], ['Slide up or down', 'Climb, in the ship'], ['Aim at lit glass', 'Drive through a shop']],
     keys: [['Left, right', 'Steer (or A, D)'], ['Up, down', 'Climb, in the ship'], ['Space', 'Boost'], ['C', 'Car or ship'], ['P', 'Pause'], ['I', 'Speed figures']],
   },
   galehook: {

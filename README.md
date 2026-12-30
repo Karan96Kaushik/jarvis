@@ -5,7 +5,7 @@ Four things to do with your hands in front of a webcam, chosen from the main men
 - **JARVIS**: a heads-up display with hand, head and eye tracking. The assistant and most panels are dummies.
 - **Rustbloom**: combine air, earth, fire and water into 588 other elements. Uses hands only, so the face model is not loaded.
 - **Palmstead**: build a city on a floating island, then break it. No score and no rules. Uses hands only.
-- **Wrecklight**: drive a car or a spaceship along a road through space and smash whatever is in the way. Uses hands only.
+- **Wrecklight**: drive a car or a spaceship through a city at street speed, run people over, and take short cuts through the shops. Uses hands only.
 
 In the hidden menu:
 
@@ -103,7 +103,13 @@ loads only when Palmstead is chosen.
 
 ## Wrecklight controls
 
-There is no way to lose. Hitting things keeps a run going, and flying through rings gives a boost.
+There is no way to lose. Hitting things keeps a run going. The car does about 54 km/h, or 86 with a boost, and traffic keeps left.
+
+**Buildings:** the ones with lit glass fronts can be driven through: shops beside the street, and the market hall that stands across it.
+The ones with shutters down are solid, and a car that hits one slides along the wall back to the street.
+
+**People** walk the pavements, cross at the zebras and shop. Most jump clear if they notice you, some later than others, and a third
+never look up. Those you hit are thrown and tumble. There is no blood.
 
 | With | Steer | Boost | Climb, in the ship |
 | --- | --- | --- | --- |
@@ -118,8 +124,8 @@ straight ahead, and losing sight of a hand for a moment does not disturb the ste
 `P` pauses, and so does leaving the tab. The best run is kept on the menu. `C` switches between car and ship. `I` shows speed, picture quality and steering figures.
 
 The picture uses methods from large racing games, sized for a browser: light beyond screen brightness with film-style
-exposure and glow, blur that follows real movement, a wet road that reflects what is on it, reflective paint, shadows,
-fire that cools into smoke, and vehicles that dent and shed parts. Everything is made in code, so there are no models or
+exposure and glow, a little blur that follows real movement, puddles that reflect the street, long evening shadows, rooms behind
+the lit windows, and vehicles that dent and shed parts. Everything is made in code, so there are no models or
 textures to download. If the picture falls below about 50 a second it lowers sharpness first, then reflections and blur.
 
 ## Galehook controls
@@ -223,10 +229,10 @@ game plays on without it. The depth people stand at and how much they hide are `
 | `src/palmstead/life.ts` | Cars, people, cranes and boats |
 | `src/palmstead/occlusion.ts` | Soft shadows in corners and where buildings meet the ground |
 | `src/palmstead/room.ts` | Reads the room's light from the camera |
-| `src/wrecklight/race.ts` | Wrecklight's road, driving and crashes, with no screen code. `npm run check` tests it |
+| `src/wrecklight/race.ts` | Wrecklight's city, traffic, people, driving and crashes, with no screen code. Tuning values are at the top. `npm run check` tests it |
 | `src/wrecklight/pilot.ts` | Turns hands, keys, mouse and touch into steering. Tuning values are at the top |
-| `src/wrecklight/space.ts` | Wrecklight's 3D view, crashes and camera. Tuning values are at the top |
-| `src/wrecklight/models.ts`, `surfaces.ts` | Vehicles and scenery; paint, road, fire and light trails |
+| `src/wrecklight/street.ts` | Wrecklight's 3D view, crashes and camera. Tuning values are at the top |
+| `src/wrecklight/models.ts`, `surfaces.ts` | Vehicles, people and street furniture; house fronts, glass, the ground and signs |
 | `src/wrecklight/lens.ts` | Glow, motion blur, colour and the quality levels |
 | `src/galehook/flight.ts` | Galehook's lines, swinging, bolts and dangers, with no screen code. Tuning values are at the top |
 | `src/galehook/beasts.ts`, `hunts.ts` | How the lighthouses walk and attack; who is out in each hunt, and the words. `npm run check` plays them all |

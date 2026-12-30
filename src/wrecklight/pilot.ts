@@ -16,7 +16,8 @@ const CFG = {
   thumb: 80,         // px a finger slides for full steering
   calm: 95, quick: 14, // ms of smoothing on hand steering: more while the hands are steady, hardly any while they turn
 };
-const ROAD_HALF = ROAD.half - 1;
+/** Where pointing goes, in metres from the middle: the road takes up most of the reach, and the shops on either side the rest. */
+const reach = (p: number) => { const a = Math.abs(p), road = ROAD.half - 1; return Math.sign(p) * (a < .62 ? a / .62 * road : road + (a - .62) / .38 * (ROAD.deep - 5 - road)); };
 /** Nothing in the middle, then gentle, then full. */
 const shape = (v: number, dead: number, curve: number) => (Math.abs(v) <= dead ? 0 : Math.sign(v) * ((Math.abs(v) - dead) / (1 - dead)) ** curve);
 export type Wheel = { x: number; y: number; size: number; turn: number };
@@ -60,7 +61,7 @@ export class Pilot implements Handler {
       if (Math.abs(turn) < CFG.level * 1.5) this.crooked = clamp(this.crooked + (turn - this.crooked) * (1 - Math.exp(-dt / 6000)), -CFG.level, CFG.level);
       steer = (turn - this.crooked) / CFG.lock; y = (a.y + b.y) / 2;
       this.wheel = { x: (a.x + b.x) / 2, y, size: Math.max(dist(a, b), 90), turn };
-    } else { const p = palm(hands[0]); steer = 0; this.aim = clamp((p.x / innerWidth - .5) * 1.7, -1, 1); y = p.y; this.wheel = null; }   // one hand points at a place on the road
+    } else { const p = palm(hands[0]); steer = 0; this.aim = clamp((p.x / innerWidth - .5) * 1.7, -1, 1); y = p.y; this.wheel = null; }   // one hand points at a place on the street
     steer = shape(clamp(steer, -1, 1), CFG.dead, CFG.curve);
     if (!this.usual) this.usual = size;
     this.pushed = size > this.usual * (this.pushed ? CFG.ease : CFG.push);
@@ -74,8 +75,8 @@ export class Pilot implements Handler {
   read(dt: number, mouse: Pt | null, x: number, vx: number): Input {
     const on = (...names: string[]) => +names.some((n) => this.keys.has(n)), { input } = this;
     const side = on('arrowright', 'd') - on('arrowleft', 'a'), up = on('arrowup', 'w') - on('arrowdown', 's'), finger = [...this.held].find(([id]) => id.startsWith('touch'))?.[1];
-    // Heads for a place on the road and stops there, without swinging past it.
-    const towards = (place: number) => clamp((place * ROAD_HALF - x) * .34 - vx * .028, -1, 1);
+    // Heads for a place on the street and stops there, without swinging past it.
+    const towards = (place: number) => clamp((reach(place) - x) * .34 - vx * .028, -1, 1);
     if (this.hand && !side && !finger) { Object.assign(input, this.hand); if (this.aim !== null) input.steer = towards(this.aim); }
     else {
       let want = side, lift = up || (this.hand?.lift ?? 0);

@@ -1,8 +1,12 @@
 import * as THREE from 'three';
+import { CFG } from './race';
 
-/** Shared by everything drawn: how the road bends, whether this is the upside-down copy for the reflection, and the light passing overhead. */
-export type Shared = { bend: { value: THREE.Vector2 }; flip: { value: number }; far: { value: number }; lamps: { value: number }; haze: { value: THREE.Color }; edge: { value: THREE.Color }; noise: { value: THREE.Texture } };
-export const LAMPS = 48;   // metres between the lights over the road
+/**
+ * Shared by everything drawn: how the street bends, whether this is the upside-down copy for the reflection, how far along it is,
+ * the haze, and the lit rooms (middle x, middle z, half width, half length), which light whatever is in them.
+ */
+export type Shared = { bend: { value: THREE.Vector2 }; flip: { value: number }; far: { value: number }; lamps: { value: number }; haze: { value: THREE.Color }; edge: { value: THREE.Color }; noise: { value: THREE.Texture }; rooms: { value: THREE.Vector4[] } };
+export const ROOMS = 4, JUNCTIONS = 6;
 
 /** Repeating noise: broad, medium, fine, and scratches. One small picture gives every surface its wear. */
 export function noise() {
@@ -19,84 +23,204 @@ export function noise() {
 export const PLACE = 'uniform vec2 bend; uniform float flip; vec3 place(vec3 p) { p.y *= flip; return p + vec3(bend * p.z * p.z, 0.); }';
 /** Adds light without making the canvas more solid, so it also works over the camera picture. */
 const SHINE = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
-const FADE = `float speck(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }`;
-/** Paint, metal, glass and lights. The finish comes with each corner of the model; `aSeed` says how badly a vehicle is damaged. */
-export function solid(s: Shared) {
+const FAR = `${CFG.ahead}.`;
+const COMMON = `uniform float flip; uniform vec3 haze; uniform sampler2D noise; uniform vec4 rooms[${ROOMS}];
+  float speck(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+  float dice(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  // Far things come out of the haze as a fine dither, which needs no sorting. Things against the camera go the same way, so walls never block the view.
+  bool hidden(vec3 w, vec2 at) { return (flip < 0. && w.y < 0.) || min(smoothstep(-${FAR}, -${FAR} + 45., w.z), smoothstep(1.1, 3.2, distance(w, cameraPosition))) <= speck(at); }
+  vec3 fog(vec3 c, float z) { return mix(c, haze, (1. - exp(-pow(max(0., -z) / 165., 1.7))) * .94); }
+  // Lamps in the ceiling of a shop or the market.
+  vec3 indoors(vec3 w) { float k = 0.; for (int i = 0; i < ${ROOMS}; i++) { vec2 d = rooms[i].zw - abs(w.xz - rooms[i].xy); k = max(k, step(.01, rooms[i].z) * smoothstep(-1.4, .8, min(d.x, d.y))); } return vec3(1., .78, .52) * k * smoothstep(7., 3.5, w.y); }`;
+const AT = `vec4 atW = vec4(transformed, 1.);
+  #ifdef USE_INSTANCING
+    atW = instanceMatrix * atW;
+  #endif
+  atW = modelMatrix * atW; vW = atW.xyz; vec4 mvPosition = viewMatrix * vec4(place(atW.xyz), 1.); gl_Position = projectionMatrix * mvPosition;`;
+
+/**
+ * Paint, metal, wood and lights. The finish comes with each corner of the model; `aSeed` says how badly a vehicle is damaged.
+ * People use the same surface, but there `aSeed` is their step: the tens say how they move (standing, walking, running, tumbling) and the rest is where in the step they are.
+ */
+export function solid(s: Shared, people = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 1 });
-  m.customProgramCacheKey = () => 'wrecklight-solid';
+  m.customProgramCacheKey = () => (people ? 'wrecklight-people' : 'wrecklight-solid');
   m.onBeforeCompile = (c) => {
     Object.assign(c.uniforms, s);
-    c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} attribute vec4 aMat; attribute float aSeed; varying vec4 vMat; varying vec3 vW, vO, vN; varying float vHurt;`)
+    c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} attribute vec4 aMat; attribute float aSeed; varying vec4 vMat; varying vec3 vW, vO, vN; varying float vHurt; ${people ? `attribute vec4 aLimb;
+        vec3 one(float h, vec3 a, vec3 b, vec3 c, vec3 d) { return h < .3 ? a : h < .55 ? b : h < .8 ? c : d; }
+        void swing(inout vec3 p, float y, float a) { float c = cos(a), s = sin(a); p.y -= y; p.yz = mat2(c, s, -s, c) * p.yz; p.y += y; }` : ''}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
         vec3 own = vec3(1.);
         #ifdef USE_INSTANCING_COLOR
           own = instanceColor.rgb;
         #endif
-        vColor.rgb = color.rgb * mix(vec3(1.), own, aMat.x); vMat = aMat;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vMat = aMat; ${people ? `float h = fract(dot(own, vec3(37.7, 91.3, 53.1)));
+        if (aMat.x > 3.5) own = one(fract(h * 7.3), vec3(.012, .009, .008), vec3(.06, .028, .012), vec3(.2, .1, .035), vec3(.3, .28, .26));
+        else if (aMat.x > 2.5) own = one(fract(h * 3.7), vec3(.62, .36, .24), vec3(.34, .17, .09), vec3(.12, .055, .03), vec3(.5, .27, .16));
+        else if (aMat.x > 1.5) own = one(fract(h * 5.1), vec3(.02, .032, .07), vec3(.05, .05, .055), vec3(.2, .15, .09), vec3(.05, .09, .15));` : ''}
+        vColor.rgb = color.rgb * mix(vec3(1.), own, min(1., aMat.x));`)
+      .replace('#include <begin_vertex>', people ? `#include <begin_vertex>
+        vHurt = 0.; vO = position; vN = abs(normal); float how = floor(aSeed / 10.), t = mod(aSeed, 10.), side = aLimb.y, amp = how < .5 ? .04 : how < 1.5 ? .5 : how < 2.5 ? .95 : .8, w = sin(t + (side > 0. ? 3.14159 : 0.));
+        if (aLimb.z > .5) { if (aLimb.w > .5) swing(transformed, -.44, -max(0., cos(t + (side > 0. ? 3.14159 : 0.))) * amp * 1.3); swing(transformed, aLimb.x, w * amp); }   // legs, with a bend at the knee
+        else if (abs(side) > .5) swing(transformed, aLimb.x, how > 2.5 ? 2.2 + w : how > 1.5 ? .5 - w : -w * amp * .8);`
+        : `#include <begin_vertex>
         vHurt = aSeed; vO = position; vN = abs(normal);
         transformed += aSeed * (vec3(.3, .26, .42) * sin(position.zxy * vec3(2.7, 3.9, 3.1) + aSeed * 3.) * sin(position.yzx * vec3(5.3, 2.1, 4.7)) - position * vec3(.05, .16, .1));`)
-      .replace('#include <project_vertex>', `vec4 atW = vec4(transformed, 1.);
-        #ifdef USE_INSTANCING
-          atW = instanceMatrix * atW;
-        #endif
-        atW = modelMatrix * atW; vW = atW.xyz; vec4 mvPosition = viewMatrix * vec4(place(atW.xyz), 1.); gl_Position = projectionMatrix * mvPosition;`);
-    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\nuniform float flip, lamps; uniform vec3 haze; uniform sampler2D noise; varying vec4 vMat; varying vec3 vW, vO, vN; varying float vHurt; ${FADE}`)
-      // Far things fade in as a fine dither, which needs no sorting.
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        if (flip < 0. && vW.y < 0.) discard; if (smoothstep(-228., -178., vW.z) <= speck(gl_FragCoord.xy)) discard;`)
+      .replace('#include <project_vertex>', AT);
+    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} uniform float lamps; varying vec4 vMat; varying vec3 vW, vO, vN; varying float vHurt;`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (hidden(vW, gl_FragCoord.xy)) discard;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 on = vN.y > .6 ? vO.xz : vN.x > vN.z ? vO.zy : vO.xy; vec4 wear = texture2D(noise, on * .33); vec4 fine = texture2D(noise, on * 1.7); float soot = smoothstep(.1, .8, vHurt + wear.r - .5) * step(.01, vHurt);
-        diffuseColor.rgb *= .8 + .32 * wear.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.018, .015, .014), soot * .85);`)
+        vec2 on = vN.y > .6 ? vO.xz : vN.x > vN.z ? vO.zy : vO.xy; vec4 wear = texture2D(noise, on * .33); vec4 fine = texture2D(noise, on * 1.7); float soot = smoothstep(.35, 1.1, vHurt + wear.r - .5) * step(.01, vHurt);
+        diffuseColor.rgb *= .8 + .32 * wear.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .027, .025), soot * .7);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vMat.y + (wear.r - .45) * .22 + fine.a * .3 + soot * .5, .05, 1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.z * (1. - soot * .6);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= flip;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vColor.rgb * vMat.w * (1. - step(.01, vHurt) * .92);')
-      // The lights overhead slide along the bodywork as you pass under them. Worked out directly instead of drawn into a reflection.
-      .replace('#include <aomap_fragment>', `vec3 eyeW = normalize(cameraPosition - vec3(vW.x, vW.y, vW.z)), nW = inverseTransformDirection(normal, viewMatrix), rW = reflect(-eyeW, nW); if (rW.y > .02) {
-          vec3 hit = vW + rW * (7.7 - vW.y) / rW.y; float dz = abs(mod(hit.z - lamps + ${LAMPS / 2}., ${LAMPS}.) - ${LAMPS / 2}.), soft = .5 + roughnessFactor * 9.;
-          float strip = smoothstep(soft + .5, 0., dz) * smoothstep(9. + soft, 6., abs(hit.x)) * smoothstep(120., 20., abs(hit.z - vW.z)) / (1. + roughnessFactor * 14.);
-          reflectedLight.indirectSpecular += vec3(.85, .94, 1.) * strip * 5. * mix(vec3(.05 + .5 * pow(1. - max(0., dot(eyeW, nW)), 4.)), diffuseColor.rgb, metalnessFactor); }
-        reflectedLight.indirectDiffuse *= .55 + .45 * smoothstep(-.2, 1.6, vW.y);`)
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, haze, smoothstep(35., 230., -vW.z) * .6 * (1. - min(1., vMat.w))); \n#include <opaque_fragment>');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vColor.rgb * vMat.w * (1. - step(.01, vHurt) * .92) + diffuseColor.rgb * indoors(vW) * 1.1;')
+      // Darker near the ground, where the buildings hide most of the sky.
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .5 + .5 * smoothstep(-.2, 3., vW.y);')
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(fog(outgoingLight, vW.z), outgoingLight, min(1., vMat.w) * .5); \n#include <opaque_fragment>');
   };
   return m;
 }
-/** Things that only shine: streaks and sparks. */
+
+/**
+ * Buildings, floors and gardens: one box each, measured in metres, with everything on it worked out here. The whole part of `aSeed` is the
+ * kind: 0 brick, 1 painted stone, 2 glass offices, 3 concrete, 4 plain, 5 tiled floor, 6 garden. The rest picks which windows are lit.
+ */
+export function facade(s: Shared) {
+  const m = new THREE.MeshStandardMaterial({ envMapIntensity: 1 });
+  m.customProgramCacheKey = () => 'wrecklight-facade';
+  m.onBeforeCompile = (c) => {
+    Object.assign(c.uniforms, s);
+    c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} attribute float aSeed; varying vec3 vW, vP, vD, vF; varying float vSeed;`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vP = position * vD; vF = normal; vSeed = aSeed;')
+      .replace('#include <project_vertex>', AT);
+    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} varying vec3 vW, vP, vD, vF; varying float vSeed;
+      float box(vec2 p, vec2 b, vec2 w) { vec2 q = smoothstep(b + w, b - w, abs(p)); return q.x * q.y; }`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (hidden(vW, gl_FragCoord.xy)) discard;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float kind = floor(vSeed), sd = fract(vSeed) * 91.7, rough = .86, pane = 0.; vec3 lit = vec3(0.), own = diffuseColor.rgb; vec4 wear = texture2D(noise, (vF.y > .5 ? vP.xz : vec2(vP.x + vP.z, vP.y)) / 9.), fine = texture2D(noise, (abs(vF.y) > .5 ? vP.xz : vec2(vP.x + vP.z, vP.y)) / 1.3);
+        if (vF.y < -.5) {   // a ceiling, with lamps set into it
+          vec2 q = (fract(vP.xz / vec2(3.4, 4.2) + .5) - .5) * vec2(3.4, 4.2); diffuseColor.rgb = vec3(.5, .47, .42); lit = vec3(1., .86, .64) * box(q, vec2(.22, 1.25), vec2(.02)) * 5.;
+        } else if (vF.y > .5) {
+          if (kind > 5.5) {   // grass, with a path along the middle
+            float path = smoothstep(1.3, 1.15, abs(vP.x + sin(vP.z * .16) * 1.4)); diffuseColor.rgb = mix(mix(vec3(.05, .1, .018), vec3(.12, .17, .035), wear.g) * (.7 + .6 * fine.b), vec3(.36, .29, .2) * (.8 + .3 * fine.g), path);
+          } else if (kind > 4.5) {
+            vec2 q = vP.xz / 1.1, f = fwidth(q) * .75; vec2 e = abs(fract(q) - .5); float check = mod(floor(q.x) + floor(q.y), 2.), away = smoothstep(.2, .8, max(f.x, f.y)), gap = smoothstep(.5 - f.x - .02, .5, e.x) + smoothstep(.5 - f.y - .02, .5, e.y);
+            diffuseColor.rgb = mix(mix(vec3(.5, .45, .37), vec3(.13, .14, .14), check), vec3(.32, .3, .26), away) * (.85 + .2 * wear.g) * (1. - .3 * min(1., gap) * (1. - away)); rough = .22 + .2 * fine.g;
+          } else diffuseColor.rgb = vec3(.12, .115, .11) * (.7 + .6 * wear.g);
+        } else {
+          bool across = abs(vF.x) > .5; float u = across ? vP.z + vD.z * .5 : vP.x + vD.x * .5, wide = across ? vD.z : vD.x, v = vW.y, bay = kind < .5 ? 2.7 : kind < 1.5 ? 3.1 : kind < 2.5 ? 1.7 : 3.4, tall = kind < .5 ? 3.3 : kind < 1.5 ? 3.8 : 3.5;
+          bay = wide / max(1., floor(wide / bay + .5)); float up = v - 4.6, row = floor(up / tall), y = (fract(up / tall) - .5) * tall, col = floor(u / bay), x = (fract(u / bay) - .5) * bay; vec2 w = vec2(fwidth(u), fwidth(v)) * .7 + .001;
+          vec2 half_ = kind < .5 ? vec2(.56, .88) : kind < 1.5 ? vec2(.62, 1.22) : kind < 2.5 ? vec2(bay * .5 - .05, 1.42) : vec2(bay * .5 - .12, .92); float blur = smoothstep(.35, 1.1, max(w.x / bay, w.y / tall) * 1.6), share = half_.x * half_.y * 4. / (bay * tall);
+          float upper = step(kind, 3.5) * step(0., up) * step(v, vW.y - vP.y + vD.y - .9), k = mix(box(vec2(x, y), half_, w), share, blur) * upper;
+          // The wall itself: courses of brick or stone, bands at each floor, streaks under the sills.
+          float near = 1. - smoothstep(.15, .5, max(w.x / .24, w.y / .08) * .5);
+          if (kind < .5) { vec2 b = vec2(u / .24 + .5 * mod(floor(v / .08), 2.), v / .08), e = abs(fract(b) - .5); own *= .78 + .4 * dice(floor(b) + sd) * near + .2 * (1. - near); own = mix(own, vec3(.42, .38, .33), smoothstep(.4, .47, max(e.x * 1. - .03, e.y)) * near * .5); }
+          else if (kind < 1.5) { float joint = smoothstep(.46, .495, abs(fract(v / .48) - .5)) * (1. - smoothstep(.1, .5, w.y / .48)); own *= 1. - joint * .18 * step(up, tall); }
+          own *= .74 + .4 * wear.r + .14 * fine.g; own *= 1. - .22 * smoothstep(.45, .8, texture2D(noise, vec2(u / 3., v / 40.)).g) * step(kind, 1.5);
+          float trim = kind < 1.5 ? box(vec2(x, y), half_ + vec2(.16, .18), w) * upper * (1. - blur) : 0.; own = mix(own, mix(own, vec3(.62, .57, .48), .75), trim); float band = kind < 2.5 ? smoothstep(.16 + w.y, .16, tall * .5 - abs(y)) * step(-.3, up) * (1. - blur) : 0.; own = mix(own, own * (kind < 1.5 ? 1.35 : .6), band * .7);
+          float top = vW.y - vP.y + vD.y - v; own = mix(own, own * 1.3, smoothstep(.95, .9, top)); own *= 1. - .45 * smoothstep(.0, .5, top - .9) * smoothstep(1.7, .9, top);
+          // Windows: some lit, with a room behind them that shifts as you pass; the rest reflect the sky.
+          float d1 = dice(vec2(col, row) + sd), d2 = dice(vec2(row, col) + sd + 7.); vec3 glassy = mix(vec3(.018, .026, .032), vec3(.05, .06, .06), d2);
+          float bar_ = kind < 1.5 ? max(smoothstep(.035 + w.x, .035, abs(x)), smoothstep(.035 + w.y, .035, abs(y - .1))) : smoothstep(.03 + w.y, .03, abs(y + half_.y * .5)); bar_ *= (1. - blur);
+          if (k > .01 && d1 > (kind < 1.5 ? .66 : .55)) {
+            vec3 dir = normalize(vW - cameraPosition), q = vec3(across ? dir.z : dir.x, dir.y, max(.05, -dot(dir, vF))); vec3 at = vec3(x + bay * .5, y + tall * .5, 0.), size = vec3(bay, tall, 3.6), t3 = (mix(vec3(0.), size, step(0., q)) - at) / (q + sign(q) * .0001);
+            float t = min(t3.x, min(t3.y, t3.z)); vec3 h = at + q * t; float shade = t == t3.z ? .8 - .35 * step(h.y, 1.1) * step(.35, dice(vec2(floor(h.x * 2.), row + col))) : t == t3.y ? (q.y > 0. ? 1.5 : .25) : .55; shade = mix(shade, .7, blur);
+            vec3 warm = mix(vec3(1., .62, .28), vec3(1., .84, .6), d2) * (kind > 1.5 ? vec3(.85, 1., 1.1) : vec3(1.)); lit = warm * shade * (.45 + .75 * d2) * k * (1. - bar_); }
+          float recess = kind < 2.5 && kind > 1.5 ? 0. : smoothstep(half_.y - .28, half_.y, y) * .6 + smoothstep(half_.x - .14, half_.x, abs(x)) * .3; lit *= 1. - recess;
+          diffuseColor.rgb = mix(own, mix(glassy, own * .8 + .05, bar_), k); pane = k * (1. - bar_);
+          // Street level on the solid ones: shutters down, a dark sign over them, stone between.
+          if (up < 0. && kind < 3.5) {
+            float lot = wide / max(1., floor(wide / 5. + .5)), lc = floor(u / lot), lx = (fract(u / lot) - .5) * lot, d = dice(vec2(lc, 3.) + sd); vec3 paint = d < .25 ? vec3(.06, .1, .09) : d < .5 ? vec3(.05, .07, .12) : d < .75 ? vec3(.14, .045, .035) : vec3(.12, .115, .1);
+            float hole = box(vec2(lx, v - 1.6), vec2(lot * .5 - .4, 1.55), w), sign_ = box(vec2(lx, v - 3.72), vec2(lot * .5 - .2, .34), w), rib = .72 + .28 * mix(sin(v * 42.), 0., smoothstep(.02, .06, w.y));
+            diffuseColor.rgb = mix(mix(own * .8, vec3(.3, .29, .27) * (.75 + .4 * wear.g), step(kind, 2.5) * .6), mix(paint * 1.6, vec3(.2, .2, .19), step(.6, fract(d * 7.))) * rib, hole); diffuseColor.rgb = mix(diffuseColor.rgb, paint, sign_); pane = 0.; lit = vec3(0.); rough = mix(.85, .5, hole);
+            diffuseColor.rgb *= 1. - .5 * smoothstep(.4, .0, 3.2 - v) * step(v, 3.2) * hole; diffuseColor.rgb *= .62 + .38 * smoothstep(0., .7, v); }
+          rough = mix(rough, .07, pane);
+        }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= flip; if (pane > .5) normal = normalize(normal + (viewMatrix * vec4((dice(floor(vW.zy * .4)) - .5) * .03, (dice(floor(vW.yz * .3)) - .5) * .03, 0., 0.)).xyz);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = lit + diffuseColor.rgb * indoors(vW) * step(vF.y, 2.) * (vW.y < 4.55 ? .8 : 0.);')
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .42 + .58 * smoothstep(-1., 15., vW.y); reflectedLight.indirectSpecular *= mix(1., .35 + .65 * smoothstep(3., 16., vW.y), pane);')
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
+  };
+  return m;
+}
+
+/** Shop windows and the market roof: see-through, but brighter where they catch the sky. */
+export function glass(s: Shared) {
+  const m = new THREE.MeshStandardMaterial({ color: '#9fc4c4', transparent: true, opacity: .16, roughness: .04, metalness: 0, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.2 });
+  m.customProgramCacheKey = () => 'wrecklight-glass';
+  m.onBeforeCompile = (c) => {
+    Object.assign(c.uniforms, s);
+    c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} varying vec3 vW;`).replace('#include <project_vertex>', AT);
+    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} varying vec3 vW;`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (hidden(vW, gl_FragCoord.xy)) discard;')
+      .replace('#include <opaque_fragment>', `vec3 gleam = reflectedLight.indirectSpecular + reflectedLight.directSpecular; diffuseColor.a = clamp(diffuseColor.a + dot(gleam, vec3(.3)) + texture2D(noise, vW.zy * .2 + vW.xy * .13).g * .05, 0., .75);
+        outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>`);
+  };
+  return m;
+}
+/** Things that only shine: sparks. */
 export function lit(s: Shared, strength: number, opacity = 1) {
   const m = new THREE.MeshBasicMaterial({ transparent: true, opacity, ...SHINE, depthWrite: false }); m.color.multiplyScalar(strength); m.customProgramCacheKey = () => 'wrecklight-lit';
   m.onBeforeCompile = (c) => { Object.assign(c.uniforms, s); c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE}`).replace('#include <project_vertex>', 'vec4 atW = modelMatrix * instanceMatrix * vec4(transformed, 1.); vec4 mvPosition = viewMatrix * vec4(place(atW.xyz), 1.); gl_Position = projectionMatrix * mvPosition;'); };
   return m;
 }
+/** Lettering over the shops. All the words share one picture, a row each, and `aSeed` picks the row. */
+export function sign(s: Shared, words: readonly string[]) {
+  const c = document.createElement('canvas'), rows = words.length; c.width = 512; c.height = rows * 96; const g = c.getContext('2d')!; g.fillStyle = '#0a0d0f'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.strokeStyle = '#ffffff70'; g.lineWidth = 3; g.font = '700 74px "Saira Extra Condensed", "Arial Narrow", sans-serif';
+  words.forEach((w, i) => { g.strokeRect(9, i * 96 + 9, 494, 78); g.save(); g.translate(256, i * 96 + 53); g.scale(Math.min(1.5, 440 / g.measureText(w).width), 1); g.fillText(w, 0, 0); g.restore(); });
+  const map = new THREE.CanvasTexture(c); map.anisotropy = 8; const m = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }); m.customProgramCacheKey = () => 'wrecklight-sign';
+  m.onBeforeCompile = (p) => {
+    Object.assign(p.uniforms, s);
+    p.vertexShader = p.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} attribute float aSeed; varying vec3 vW;`).replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = vec2(uv.x, (uv.y + ${rows - 1}. - aSeed) / ${rows}.);`).replace('#include <project_vertex>', AT);
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} varying vec3 vW;`).replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (hidden(vW, gl_FragCoord.xy)) discard;')
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(gl_FrontFacing == (flip > 0.) ? outgoingLight * 2.1 : vec3(.012, .015, .016), vW.z * .7); \n#include <opaque_fragment>');
+  };
+  return m;
+}
 
-/** The road: wet panels with paint and studs set into them, reflecting the sky and an upside-down drawing of everything on it. */
-export function road(s: Shared, half: number, own: Record<string, THREE.IUniform>) {
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, envMapIntensity: 1 });
-  m.customProgramCacheKey = () => 'wrecklight-road';
+/**
+ * The ground: road, kerbs, pavements and side streets, with paint, puddles that reflect the street, and pools of light under the lamps.
+ * `sides` holds where the side streets are; one far away stands for none.
+ */
+export function ground(s: Shared, own: Record<string, THREE.IUniform>) {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, envMapIntensity: 1 }), half = `${CFG.half}.`, cross = `${CFG.junction / 2}.`;
+  m.customProgramCacheKey = () => 'wrecklight-ground';
   m.onBeforeCompile = (c) => {
     Object.assign(c.uniforms, s, own);
     c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} varying vec3 vW;`).replace('#include <project_vertex>', 'vW = transformed; vec4 mvPosition = viewMatrix * vec4(place(transformed), 1.); gl_Position = projectionMatrix * mvPosition;');
-    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D noise, mirror; uniform vec3 edge, haze, me; uniform vec2 screen; uniform float far, lamps, heat, mirrored; varying vec3 vW;
+    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} uniform sampler2D mirror; uniform vec3 edge, me; uniform vec2 screen; uniform float far, lamps, heat, mirrored, sides[${JUNCTIONS}]; varying vec3 vW;
       float line(float d, float w) { float a = fwidth(d) * 1.2; return 1. - smoothstep(w, w + a, abs(d)); }`)
-      .replace('#include <color_fragment>', `float z = vW.z - far, x = abs(vW.x), near = smoothstep(150., 10., -vW.z);
+      .replace('#include <color_fragment>', `float z = vW.z - far, x = abs(vW.x), near = smoothstep(120., 10., -vW.z), off = 999., mid_ = 999.; for (int i = 0; i < ${JUNCTIONS}; i++) { float d = vW.z - sides[i]; if (abs(d) - ${cross} < off) { off = abs(d) - ${cross}; mid_ = d; } }
+        // Metres onto the pavement, with rounded corners; below zero is road.
+        float kerb = 3. - length(max(3. - vec2(x - ${half}, off), 0.)), walk = smoothstep(-.02, .02, kerb);
         vec4 broad = texture2D(noise, vec2(vW.x, z) / 24.), mid = texture2D(noise, vec2(vW.x, z) / 6.), fine = texture2D(noise, vec2(vW.x, z) / 1.5);
-        float seam = max(line((fract(z / 12.) - .5) * 12., .035), line(x - 3.3, .025) * .7) * near, plate = step(.5, fract(z / 24.)) * step(.5, fract((vW.x + 9.) / 6.6)) * .012;
-        float wet = smoothstep(.34, .62, broad.r + (mid.r - .5) * .2), worn = smoothstep(.25, .55, mid.g);
-        diffuseColor.rgb = vec3(.034, .038, .044) + plate + (fine.b - .5) * .022 + (mid.g - .5) * .008; diffuseColor.rgb *= (1. - seam * .75) * mix(1., .6, wet);
-        float dash = (line(x - 1.65, .07) + line(x - 4.95, .07)) * step(.5, fract(z / 9.)), solidLine = line(x - ${(half - .75).toFixed(2)}, .08); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .74, .74), (dash + solidLine) * (.45 + .55 * worn));
-        diffuseColor.a = smoothstep(240., 165., -vW.z);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.46 + fine.g * .2, .07 + mid.g * .1, wet) + seam * .2;')
-      .replace('#include <normal_fragment_maps>', `vec2 tilt = (vec2(mid.g, texture2D(noise, vec2(vW.x, z) / 6. + .013).g) - mid.g) * (1. - wet * .8) * .55 * near; normal = normalize(normal + (viewMatrix * vec4(tilt.y, 0., -tilt.y * .7, 0.)).xyz);`)
-      .replace('#include <emissivemap_fragment>', `float stud = smoothstep(.13, .05, length(vec2(x - ${(half - .35).toFixed(2)}, (fract(z / 3.) - .5) * 3.)));
-        totalEmissiveRadiance = edge * (stud * 5. + exp(-(${half}. + .3 - x) * 1.25) * .12);
-        float pool = exp(-pow((abs(fract((vW.z - lamps) / ${LAMPS}. + .5) - .5) * ${LAMPS}.) / 5.5, 2.)); totalEmissiveRadiance += (diffuseColor.rgb + .012) * vec3(.8, .92, 1.) * pool * 1.5;
-        vec2 ahead = vec2(vW.x - me.x, -vW.z - 2.); totalEmissiveRadiance += (diffuseColor.rgb + .008) * vec3(.85, .94, 1.) * exp(-pow(ahead.x / (1.1 + ahead.y * .16), 2.)) * smoothstep(0., 3., ahead.y) * exp(-ahead.y * .05) * 2.6 / (1. + me.y);
-        vec2 under = vec2(vW.x - me.x, vW.z - 2.6); totalEmissiveRadiance += mix(edge * .1, vec3(1., .42, .12) * .8, heat) * exp(-(under.x * under.x * .5 + under.y * under.y * .16)) / (1. + me.y * me.y);`)
-      .replace('#include <aomap_fragment>', `float facing = max(0., dot(normal, normalize(vViewPosition))), shine = (.05 + .95 * pow(1. - facing, 4.)) * mix(.3, 1., wet) * mirrored; vec2 q = gl_FragCoord.xy / screen; q += tilt * .12 + (fine.gb - .5) * .006 * (1.2 - wet);
-        // Wet asphalt smears reflections up and down, more so where it is rough.
-        vec4 seen = vec4(0.); float smear = mix(.05, .012, wet); for (float i = 0.; i < 5.; i++) seen += texture2D(mirror, q + vec2(0., (i - 1.5) * smear * .5), mix(2.6, .8, wet)); seen /= 5.;
-        reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1. - seen.a * mirrored * .9) + min(seen.rgb, vec3(9.)) * shine;`)
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, haze, smoothstep(35., 230., -vW.z) * .55); \n#include <opaque_fragment>');
+        float wet = smoothstep(.5, .66, broad.r + (mid.r - .5) * .25) * (1. - walk) + smoothstep(-.7, -.1, kerb) * (1. - walk) * .35, worn = smoothstep(.2, .5, mid.g), patch_ = smoothstep(.62, .64, texture2D(noise, vec2(vW.x, z) / 72.).g) * .012;
+        vec3 tar = vec3(.062, .062, .064) + (fine.b - .5) * .035 + (mid.g - .5) * .016 - patch_; tar *= mix(1., .55, wet) * (1. - .25 * smoothstep(-.6, 0., kerb)); tar *= 1. - fine.a * .3 * near;
+        // Paint: a broken line down the middle and between lanes, double yellow lines by the kerb, zebra crossings and stop lines at each side street.
+        float open_ = smoothstep(5.4, 5.6, off), paint = line(x, .06) * step(.4, fract(z / 6.)) * open_ + line(x - 3.5, .05) * step(.66, fract(z / 9.)) * open_; paint += box2(vec2(vW.x, off - 2.8), vec2(6.5, 1.35)) * smoothstep(-.06, .06, sin(vW.x * 5.236)) * step(kerb, 0.); paint += line(off - 5., .13) * step(x, 6.6) * step(0., vW.x * mid_ * -1.);
+        paint += line(mid_, .06) * step(.5, fract(vW.x / 6.)) * step(12., x); float yellow = (line(kerb + .42, .045) + line(kerb + .62, .045)) * step(3., off) * near;
+        tar = mix(tar, vec3(.62, .61, .57), clamp(paint, 0., 1.) * (.4 + .5 * worn)); tar = mix(tar, vec3(.62, .42, .05), clamp(yellow, 0., 1.) * (.35 + .5 * worn));
+        // Paving, laid in staggered rows, with a pale kerbstone.
+        vec2 slab = vec2(vW.x / .9 + .5 * mod(floor(z / .6), 2.), z / .6), gap = abs(fract(slab) - .5), f = fwidth(slab); float joint = max(smoothstep(.5 - f.x * 1.2 - .015, .5, gap.x), smoothstep(.5 - f.y * 1.2 - .02, .5, gap.y)) * (1. - smoothstep(.15, .5, max(f.x, f.y)));
+        vec3 stone = vec3(.25, .235, .21) * (.82 + .3 * dice(floor(slab)) * near + .15 * (1. - near)) * (.8 + .4 * mid.g); stone *= 1. - joint * .45; stone = mix(stone, vec3(.4, .385, .35) * (.8 + .3 * fine.g), smoothstep(.27, .25, kerb));
+        stone *= .72 + .28 * smoothstep(12.6, 10.6, x);
+        diffuseColor.rgb = mix(tar, stone, walk); diffuseColor.a = smoothstep(${FAR}, ${FAR} - 45., -vW.z);`)
+      .replace('float line(', 'float box2(vec2 p, vec2 b) { vec2 w = fwidth(p), q = smoothstep(b + w, b - w, abs(p)); return q.x * q.y; }\nfloat line(')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.78 + fine.g * .15, .06 + mid.g * .06, wet), .82, walk);')
+      .replace('#include <normal_fragment_maps>', `vec2 tilt = (vec2(mid.g, texture2D(noise, vec2(vW.x, z) / 6. + .013).g) - mid.g) * (1. - wet) * .4 * near; normal = normalize(normal + (viewMatrix * vec4(tilt.y, 0., -tilt.y * .7, 0.)).xyz);`)
+      .replace('#include <emissivemap_fragment>', `float along = (abs(fract((vW.z - lamps) / ${CFG.lamps}. + .5) - .5) * ${CFG.lamps}.) / 5., over = (x - 5.6) / 3.8; totalEmissiveRadiance = diffuseColor.rgb * vec3(1., .74, .42) * exp(-along * along - over * over) * .5 * step(0., off);
+        vec2 ahead = vec2(vW.x - me.x, -vW.z - 2.); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .95, .85) * exp(-pow(ahead.x / (1.1 + ahead.y * .16), 2.)) * smoothstep(0., 3., ahead.y) * exp(-ahead.y * .07) * .8 / (1. + me.y);
+        totalEmissiveRadiance += diffuseColor.rgb * indoors(vec3(vW.x, 0., vW.z)) * .5;
+        vec2 under = vec2(vW.x - me.x, vW.z - 2.6); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .5, .2) * 4. * heat * exp(-(under.x * under.x * .5 + under.y * under.y * .16));`)
+      .replace('#include <aomap_fragment>', `float facing = max(0., dot(normal, normalize(vViewPosition))), shine = (.03 + .9 * pow(1. - facing, 4.)) * mix(.12, 1., wet) * mirrored * (1. - walk * .9); vec2 q = gl_FragCoord.xy / screen; q += tilt * .1 + (fine.gb - .5) * .006 * (1.2 - wet);
+        // Damp asphalt smears reflections up and down, more so where it is rough.
+        vec4 seen = vec4(0.); float smear = mix(.05, .01, wet); for (float i = 0.; i < 5.; i++) seen += texture2D(mirror, q + vec2(0., (i - 2. + speck(gl_FragCoord.xy)) * smear * .5), mix(2.6, .6, wet)); seen /= 5.;
+        reflectedLight.indirectDiffuse *= .62; reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1. - seen.a * mirrored * .9) * mix(.35, 1., wet) + min(seen.rgb, vec3(4.)) * shine;`)
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
   };
   return m;
 }
@@ -114,7 +238,7 @@ export class Flames {
         vec2 q = vUv * .55 + vInfo.y * 7.3; float n = texture2D(noise, q + vec2(0., age * .12)).r * .65 + texture2D(noise, q * 2.3 - age * .1).g * .45; float body = d * 1.25 + (n - .55) * 1.7 - age * .75, a = smoothstep(.02, .42, body) * min(1., (1. - age) * 3.);
         float hot = clamp(vInfo.z * (1.15 - age * 2.1) + (body - .35) * .9 * step(.01, vInfo.z), 0., 1.) * step(.01, vInfo.z);
         vec3 fire = (vec3(.75, .13, .02) * hot + vec3(1., .42, .08) * hot * hot * .9 + vec3(1., .75, .4) * pow(hot, 6.) * 1.3) * a * (.12 + n * .75), smoke = (haze * .55 + vec3(.03) + vec3(.5, .16, .05) * hot) * (.55 + n * .8 + (vUv.y - .5) * .4);
-        float solid_ = a * vInfo.w * smoothstep(1.5, -5., vZ); gl_FragColor = vec4(smoke * solid_ + fire, solid_ * (1. - hot * .15)); }` });
+        float solid_ = a * vInfo.w * smoothstep(3., -3., vZ); gl_FragColor = vec4(smoke * solid_ + fire, solid_ * (1. - hot * .15)); }` });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; parent.add(this.mesh);
   }
   add(p: Partial<Flame> & { x: number; y: number; z: number }) { if (this.list.length < this.most) this.list.push({ vx: 0, vy: 0, vz: 0, size: 1, grow: 2, life: 1, age: 0, seed: Math.random(), heat: 1, thick: .7, ...p }); }
@@ -127,11 +251,8 @@ export class Flames {
   }
 }
 
-/** The flame behind each engine, and the lines of light the car leaves behind it. */
+/** The flame behind each engine while it boosts. */
 export function jet(s: Shared, heat: { value: number }, time: { value: number }) {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...SHINE, side: THREE.DoubleSide, uniforms: { ...s, heat, time }, vertexShader: `${PLACE} varying float along; varying vec3 n, v; void main() { along = clamp(position.z, 0., 1.); vec4 w = modelMatrix * vec4(position, 1.); n = normalize(mat3(modelMatrix) * normal); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * vec4(place(w.xyz), 1.); }`,
     fragmentShader: `uniform sampler2D noise; uniform vec3 edge; uniform float heat, time; varying float along; varying vec3 n, v; void main() { float left = clamp(1. - along, 0., 1.), k = texture2D(noise, vec2(along * .3 - time * 2.3, n.x * .2)).g, rim = pow(abs(dot(n, v)), 1.6), a = pow(left, 1.7) * rim * (.5 + k); vec3 c = mix(edge * .7, mix(vec3(1., .36, .08), vec3(.6, .8, 1.), pow(left, 3.)) * 5.5, heat); gl_FragColor = vec4(c * a, 1.); }` });
-}
-export function trail(s: Shared, heat: { value: number }) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...SHINE, side: THREE.DoubleSide, uniforms: { ...s, heat }, vertexShader: `${PLACE} varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(place(position), 1.); }`, fragmentShader: 'uniform float heat; varying vec2 vUv; void main() { gl_FragColor = vec4(mix(vec3(1., .06, .03), vec3(1., .3, .08), heat) * pow(max(0., 1. - vUv.x), 2.) * max(0., 1. - abs(vUv.y - .5) * 2.) * (.25 + heat * 3.2), 1.); }' });
 }

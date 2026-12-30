@@ -25,9 +25,9 @@ Play it with a real camera and tune the values at the top of `builder.ts` and `w
 
 | Part | Done | Could come next |
 | --- | --- | --- |
-| Driving | Car and ship, hands, keys, mouse and touch, boost, ramps, rings, steering that holds its line in bends | Sensitivity settings, more craft |
-| Crashing | Blocks, rocks, traffic that dents and sheds parts, exploding tankers, runs of hits, brief slow motion | Bigger set pieces |
-| Look | HDR light, glow, motion blur, wet reflective road, shadows, asteroids, gates, colours that change along the road | More places to drive through |
+| Driving | Car and ship, hands, keys, mouse and touch, boost, city speeds, walls that slide you back to the street | Turning into side streets, sensitivity settings, more craft |
+| Crashing | People who jump clear or get hit, traffic that brakes for them, buses, street furniture, shops and a market hall to drive through, runs of hits | More kinds of drive-through building |
+| Look | Evening sun, four kinds of house front with lit rooms, gardens, puddles, long shadows, glow | Night and rain, other districts |
 | Sound | None | Engine and crashes |
 
 Next: drive it with a real camera, then tune the values at the top of `pilot.ts`.
