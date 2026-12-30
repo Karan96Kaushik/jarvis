@@ -1,5 +1,6 @@
 // Checks Rustbloom's elements: every ingredient exists, everything can be made, and everything has a picture of its own.
 import { readFileSync } from 'node:fs';
+import { DRAWN, drawing } from '../src/rustbloom/drawings.ts';
 import { ELEMENTS } from '../src/rustbloom/elements.ts';
 import { glyphIds, hasGlyph } from '../src/rustbloom/glyphs.ts';
 
@@ -16,11 +17,15 @@ for (const id of ids) {
     pairs.set(key, [...(pairs.get(key) ?? []), id]);   // a pair may make more than one thing
   }
 }
-const drawn = new Set([...readFileSync(new URL('../src/rustbloom/icons.tsx', import.meta.url), 'utf8').matchAll(/^  (?:'([^']+)'|([\w-]+)): </gm)].map((m) => m[1] ?? m[2]));
+const early = [...readFileSync(new URL('../src/rustbloom/icons.tsx', import.meta.url), 'utf8').matchAll(/^  (?:'([^']+)'|([\w-]+)): </gm)].map((m) => m[1] ?? m[2]);
+const drawn = new Set([...early, ...DRAWN]);
+if (drawn.size < early.length + DRAWN.length) problems.push(`drawn twice: ${[...early, ...DRAWN].filter((id, i, a) => a.indexOf(id) !== i)}`);
 drawn.forEach((id) => { if (!ELEMENTS[id]) problems.push(`drawing for nothing: ${id}`); });
+for (const id of DRAWN) try { drawing(id); } catch (e) { problems.push(`bad drawing: ${id}: ${e.message}`); }
 const looks = new Map();
 for (const id of ids) if (!drawn.has(id)) {
-  const look = [...new Intl.Segmenter().segment(ELEMENTS[id].glyph.replaceAll('\uFE0F', ''))].map((s) => s.segment).sort().join('');
+  const look = ELEMENTS[id].glyph.replaceAll('\uFE0F', '');
+  if ([...new Intl.Segmenter().segment(look)].length > 1) problems.push(`two emoji instead of a drawing: ${id}`);
   if (looks.has(look)) problems.push(`same picture: ${id}, ${looks.get(look)}`);
   looks.set(look, id);
 }

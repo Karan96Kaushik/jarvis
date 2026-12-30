@@ -1,11 +1,8 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
+import { COLOURS, drawing, isDrawn, type Shape } from './drawings.ts';
 
-// Original artwork, drawn for this app. House rules, so later batches match:
-//   48 x 48 grid, straight cuts only (no curves), lit from the left with a darker right-hand facet,
-//   no outlines, and only the colours below. Elements without a drawing here fall back to emoji.
-const RED = '#ff4632', EMBER = '#9c2318', BONE = '#f6ebdf', DIM = '#c2ada2', ACID = '#e6ff3f', LEAF = '#a6ff4d', MOSS = '#5c9a2c',
-  ICE = '#62f3ff', DEEP = '#1f8ea8', ABYSS = '#14566b', CLAY = '#b8674a', SOIL = '#6f3527',
-  STONE = '#96929e', SLATE = '#5d5968', COAL = '#393544', SAND = '#ecc06c', OCHRE = '#a8762e';
+// The first drawings, made before drawings.ts had its own shorthand. The house rules are there; add new ones there too.
+const { R: RED, E: EMBER, B: BONE, D: DIM, A: ACID, L: LEAF, M: MOSS, I: ICE, P: DEEP, Y: ABYSS, C: CLAY, S: SOIL, T: STONE, G: SLATE, K: COAL, N: SAND, O: OCHRE } = COLOURS;
 
 const p = (fill: string, points: string) => <polygon fill={fill} points={points} />;
 const line = (stroke: string, d: string, width = 4) => <path fill="none" stroke={stroke} strokeWidth={width} strokeMiterlimit={8} d={d} />;
@@ -62,5 +59,9 @@ const icons: Record<string, ReactNode> = {
   roomba: <>{line(DIM, 'M37 37L45 45M41 34L47 36', 2.5)}{p(STONE, '16 4 31 4 42 15 42 30 31 41 16 41 5 30 5 15')}{p(SLATE, '24 4 31 4 42 15 42 30 31 41 24 41')}{p(COAL, '16 4 31 4 42 15 37 17 29 9 18 9 10 17 5 15')}{p(BONE, '20 19 27 19 31 23 31 28 27 32 20 32 16 28 16 23')}{box(MOSS, 21, 23, 5, 5)}</>,
 };
 
-export const Icon = ({ id }: { id: string }) => <svg className="icon" viewBox="0 0 48 48" aria-hidden="true">{icons[id]}</svg>;
-export const hasIcon = (id: string) => Object.hasOwn(icons, id);
+const draw = (shapes: Shape[]): ReactNode => shapes.map((s, i) => 'part' in s ? <g key={i} transform={s.move}>{draw(s.part)}</g>
+  : s.width ? <polyline key={i} fill="none" stroke={s.fill} strokeWidth={s.width} strokeMiterlimit={8} points={s.points} /> : <polygon key={i} fill={s.fill} points={s.points} />);
+
+/** Remembered, because the shelf can hold hundreds. */
+export const Icon = memo(({ id }: { id: string }) => <svg className="icon" viewBox="0 0 48 48" aria-hidden="true">{icons[id] ?? draw(drawing(id))}</svg>);
+export const hasIcon = (id: string) => Object.hasOwn(icons, id) || isDrawn(id);
