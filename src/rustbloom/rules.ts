@@ -1,9 +1,10 @@
 import { ELEMENTS } from './elements';
 
-/** Rules only: no screen, no storage. The elements are in elements.ts. */
+/** Rules only: no screen, no storage. The elements are in elements.json. */
 export { ELEMENTS };
 export const IDS = Object.keys(ELEMENTS);
-export const STARTERS = IDS.filter((id) => !ELEMENTS[id].recipes.length);
+/** Marked rather than worked out, because water can also be made. */
+export const STARTERS = IDS.filter((id) => ELEMENTS[id].starter);
 
 /** Fewest rounds of combining needed to reach each element. */
 const tiers = new Map(STARTERS.map((id) => [id, 0]));
@@ -23,7 +24,7 @@ for (const id of IDS) for (const [a, b] of ELEMENTS[id].recipes) {
   ingredients.add(a); ingredients.add(b);
 }
 
-/** Everything two elements make. */
+/** Everything two elements make. A few pairs make more than one thing. */
 export const combine = (a: string, b: string): string[] => results.get(pairKey(a, b)) ?? [];
 /** Finished elements go into no recipe. */
 export const isFinished = (id: string) => !ingredients.has(id);

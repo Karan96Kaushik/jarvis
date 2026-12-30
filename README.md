@@ -3,7 +3,7 @@
 Four things to do with your hands in front of a webcam, chosen from the main menu, and two more in a hidden one:
 
 - **JARVIS**: a heads-up display with hand, head and eye tracking. The assistant and most panels are dummies.
-- **Rustbloom**: combine rain, scrap, spark and spore to grow a drowned city back. Uses hands only, so the face model is not loaded.
+- **Rustbloom**: combine air, earth, fire and water into 588 other elements. Uses hands only, so the face model is not loaded.
 - **Palmstead**: build a city on a floating island, then break it. No score and no rules. Uses hands only.
 - **Wrecklight**: drive a car or a spaceship along a road through space and smash whatever is in the way. Uses hands only.
 
@@ -63,9 +63,11 @@ A mouse does the same, with a double click to duplicate. Progress is saved in th
 On an upright phone the shelf sits along the bottom. Elements that go into no
 recipe are hidden from the shelf unless you press Show finished.
 
-Rustbloom is an original game: 142 elements to find plus 3 hidden extras, all in `src/rustbloom/elements.ts`. After
-editing them, run `npm run check` to confirm everything can still be made. Icons are drawn for this app in
-`src/rustbloom/icons.tsx`; elements not drawn yet use emoji.
+The 592 elements (9 of them hidden extras) and their recipes are Little Alchemy's, taken from the
+[Little Alchemy wiki](https://little-alchemy.fandom.com/wiki/Elements_(Little_Alchemy_1)) and kept in `src/rustbloom/elements.json`.
+After editing them, run `npm run check` to confirm everything can still be made. Icons are drawn for this app in
+`src/rustbloom/icons.tsx`, with emoji for the rest; none of the original game's artwork is used. Little Alchemy belongs to its
+makers, so check the rights before sharing this outside the team.
 
 ## Palmstead controls
 

@@ -1,20 +1,31 @@
-// Checks Rustbloom's elements: every ingredient exists, no pair is used twice, and everything can be made.
+// Checks Rustbloom's elements: every ingredient exists, everything can be made, and everything has a picture of its own.
+import { readFileSync } from 'node:fs';
 import { ELEMENTS } from '../src/rustbloom/elements.ts';
+import { glyphIds, hasGlyph } from '../src/rustbloom/glyphs.ts';
 
-const ids = Object.keys(ELEMENTS), problems = [], pairs = new Map(), glyphs = new Map();
+const ids = Object.keys(ELEMENTS), problems = [], pairs = new Map();
 for (const id of ids) {
-  const e = ELEMENTS[id];
-  if (glyphs.has(e.glyph)) problems.push(`same emoji: ${id}, ${glyphs.get(e.glyph)}`);
-  glyphs.set(e.glyph, id);
-  for (const r of e.recipes) {
+  if (!hasGlyph(id)) problems.push(`no emoji: ${id}`);
+  const own = new Set();
+  for (const r of ELEMENTS[id].recipes) {
     const key = [...r].sort().join(' + ');
     if (r.length !== 2) problems.push(`not a pair: ${id}: ${key}`);
     r.filter((x) => !ELEMENTS[x]).forEach((x) => problems.push(`unknown ingredient: ${x} (in ${id})`));
-    if (pairs.has(key)) problems.push(`pair used twice: ${key}: ${pairs.get(key)}, ${id}`);
-    pairs.set(key, id);
+    if (own.has(key)) problems.push(`recipe listed twice: ${id}: ${key}`);
+    own.add(key);
+    pairs.set(key, [...(pairs.get(key) ?? []), id]);   // a pair may make more than one thing
   }
 }
-const have = new Set(ids.filter((id) => !ELEMENTS[id].recipes.length)), starters = have.size;
+const drawn = new Set([...readFileSync(new URL('../src/rustbloom/icons.tsx', import.meta.url), 'utf8').matchAll(/^  (?:'([^']+)'|([\w-]+)): </gm)].map((m) => m[1] ?? m[2]));
+drawn.forEach((id) => { if (!ELEMENTS[id]) problems.push(`drawing for nothing: ${id}`); });
+const looks = new Map();
+for (const id of ids) if (!drawn.has(id)) {
+  const look = [...new Intl.Segmenter().segment(ELEMENTS[id].glyph.replaceAll('\uFE0F', ''))].map((s) => s.segment).sort().join('');
+  if (looks.has(look)) problems.push(`same picture: ${id}, ${looks.get(look)}`);
+  looks.set(look, id);
+}
+glyphIds().filter((id) => !ELEMENTS[id]).forEach((id) => problems.push(`emoji for nothing: ${id}`));
+const have = new Set(ids.filter((id) => ELEMENTS[id].starter)), starters = have.size;
 let steps = 0;
 for (let grew = true; grew;) {
   const next = ids.filter((id) => !have.has(id) && ELEMENTS[id].recipes.some((r) => r.every((x) => have.has(x))));
@@ -23,6 +34,9 @@ for (let grew = true; grew;) {
 }
 ids.filter((id) => !have.has(id)).forEach((id) => problems.push(`cannot be made: ${id}`));
 if (starters !== 4) problems.push(`expected 4 starting elements, found ${starters}`);
-console.log({ elements: ids.length, hidden: ids.filter((id) => ELEMENTS[id].hidden).length, recipes: pairs.size, steps });
+console.log({
+  elements: ids.length, hidden: ids.filter((id) => ELEMENTS[id].hidden).length, pairs: pairs.size,
+  drawn: drawn.size, makeSeveral: [...pairs.values()].filter((v) => v.length > 1).length, steps,
+});
 problems.forEach((p) => console.log(' -', p));
 process.exitCode = problems.length ? 1 : 0;

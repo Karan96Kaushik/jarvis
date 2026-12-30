@@ -14,9 +14,9 @@ import { FullScreenButton } from './FullScreen';
 
 const GAMES: { id: Game; name: string; pitch: string; other: Input; otherLabel: string; hidden?: true }[] = [
   { id: 'jarvis', name: 'JARVIS', pitch: 'A heads-up display you move by hand and pick out by eye.', other: 'demo', otherLabel: 'Watch the demo' },
-  { id: 'rustbloom', name: 'RUSTBLOOM', pitch: 'Four things are left in a drowned city. Combine them and grow it back.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
+  { id: 'rustbloom', name: 'RUSTBLOOM', pitch: 'Start with air, earth, fire and water. Combine them to make everything else.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
   { id: 'palmstead', name: 'PALMSTEAD', pitch: 'A floating island to build on and break. No score, no rules.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
-  { id: 'wrecklight', name: 'WRECKLIGHT', pitch: 'A road through deep space, and a lot of things in the way. Hit them.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with keys' },
+  { id: 'wrecklight', name: 'WRECKLIGHT', pitch: 'A city street in the evening sun. Mind the people, or do not, and take the short cut through the shops.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with keys' },
   { id: 'galehook', name: 'GALEHOOK', pitch: 'The lighthouses have walked off into the clouds. Swing after them and bring the lamps home.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse', hidden: true },
   { id: 'heavyhand', name: 'ATTACK ON TITAN', pitch: 'Stand as the Attack Titan at the breach. Hurl the district to hold the Walls.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse', hidden: true },
 ];
@@ -27,7 +27,7 @@ const KNOCKS = 5, KNOCK_GAP = 700;
 function Art({ game }: { game: Game }) {
   return (
     <div className="art" aria-hidden="true">
-      {game === 'jarvis' ? <Rings /> : game === 'rustbloom' ? <div className="cluster">{['rain', 'spark', 'spore', 'scrap'].map((id) => <span key={id}><Icon id={id} /></span>)}</div>
+      {game === 'jarvis' ? <Rings /> : game === 'rustbloom' ? <div className="cluster">{['air', 'fire', 'earth', 'water'].map((id) => <span key={id}><Icon id={id} /></span>)}</div>
         : <img src={`/menu/${game}.webp`} alt="" draggable={false} />}
     </div>
   );

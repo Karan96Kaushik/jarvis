@@ -14,7 +14,7 @@ const CFG = {
   beside: 104,        // px between an element and its copy
   most: 60,           // tiles on the table at once
 };
-const KEY = 'rustbloom.found.v1';
+const KEY = 'alchemy.found.v1';   // the key this list was first saved under, so earlier progress comes back
 
 export type Piece = { uid: number; id: string; x: number; y: number; fresh: boolean };
 export type News = { key: number; ids: string[]; found: boolean; note?: string };
