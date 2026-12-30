@@ -28,10 +28,10 @@ export const CONTROLS: Record<Game, { hands: Rows; mouse?: Rows; touch?: Rows; k
     keys: [['Left, right', 'Steer (or A, D)'], ['Up, down', 'Climb, in the ship'], ['Space', 'Boost'], ['C', 'Car or ship'], ['P', 'Pause'], ['I', 'Speed figures']],
   },
   heavyhand: {
-    hands: [['Pinch', 'Pick something up'], ['Flick and open', 'Throw it'], ['Pinch a flying rock', 'Catch it'], ['Make a fist', 'Punch, up close']],
-    mouse: [['Press and hold', 'Pick something up'], ['Flick and let go', 'Throw it'], ['Press on a flying rock', 'Catch it'], ['Click a close giant', 'Punch it']],
-    touch: [['Hold a finger', 'Pick something up'], ['Flick and let go', 'Throw it'], ['Touch a flying rock', 'Catch it'], ['Tap a close giant', 'Punch it']],
-    keys: [['P', 'Pause'], ['M', 'Sound on or off'], ['N', 'Music on or off'], ['V', 'AR or harbour, with a camera'], ['I', 'Speed figures']],
+    hands: [['Pinch', 'Grab an object'], ['Flick and open', 'Throw at the nape'], ['Pinch a boulder', 'Catch Beast pitch'], ['Make a fist', 'Hardened Punch']],
+    mouse: [['Press and hold', 'Grab an object'], ['Flick and let go', 'Throw at the nape'], ['Press on a boulder', 'Catch Beast pitch'], ['Click a close Titan', 'Hardened Punch']],
+    touch: [['Hold a finger', 'Grab an object'], ['Flick and let go', 'Throw at the nape'], ['Touch a boulder', 'Catch Beast pitch'], ['Tap a close Titan', 'Hardened Punch']],
+    keys: [['P', 'Pause'], ['M', 'Sound on or off'], ['N', 'Music on or off'], ['V', 'AR or district, with a camera'], ['I', 'Speed figures']],
   },
 };
 /** Work everywhere. */

@@ -11,7 +11,7 @@ import { useStore, type Game } from './store';
 const Palmstead = lazy(() => import('./palmstead/Palmstead'));
 const Wrecklight = lazy(() => import('./wrecklight/Wrecklight'));
 const Heavyhand = lazy(() => import('./heavyhand/Heavyhand'));
-const NAMES: Record<Game, string> = { jarvis: 'JARVIS', rustbloom: 'Rustbloom', palmstead: 'Palmstead', wrecklight: 'Wrecklight', heavyhand: 'Heavyhand' };
+const NAMES: Record<Game, string> = { jarvis: 'JARVIS', rustbloom: 'Rustbloom', palmstead: 'Palmstead', wrecklight: 'Wrecklight', heavyhand: 'Attack on Titan' };
 
 export function App() {
   const video = useRef<HTMLVideoElement>(null), back = useRef<HTMLCanvasElement>(null), front = useRef<HTMLCanvasElement>(null);
@@ -27,7 +27,7 @@ export function App() {
 
   useFullScreenKey();
   const running = phase === 'running' && !!engine && !!game, exit = () => engine?.stop();
-  useEffect(() => { document.title = running ? NAMES[game] : 'Hands on: JARVIS, Rustbloom, Palmstead, Wrecklight, Heavyhand'; }, [running, game]);
+  useEffect(() => { document.title = running ? NAMES[game] : 'Hands on: JARVIS, Rustbloom, Palmstead, Wrecklight, Attack on Titan'; }, [running, game]);
   return (
     <main className={`stage ${source ?? 'idle'} ${running ? game : ''}`}>
       <video ref={video} playsInline muted aria-hidden="true" />

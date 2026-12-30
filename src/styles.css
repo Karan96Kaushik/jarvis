@@ -282,14 +282,14 @@ html, body { overscroll-behavior: none; } .stage { -webkit-user-select: none; -w
 @media (max-width: 720px), (max-height: 500px) { .race-speed { font-size: 72px; } .race-count { font-size: 40px; } .race-count small, .race-speed small { font-size: 18px; } .race-combo { font-size: 58px; } .race-hint { font-size: 20px; bottom: 250px; max-width: 86vw; width: max-content; } }
 @media (max-height: 500px) { .race-hint { bottom: 24px; max-width: 46vw; } }
 
-/* heavyhand: heather lilac over a pale dawn, stones for strength, nothing over the fight */
-.stage.heavyhand, .door.heavyhand { --red: #d3a6f0; --line: #d3a6f04d; --slab: #211a2be0; --dim: #cbbfd4; --acid: #ffcf5a; }
-.door.heavyhand:hover, .door.heavyhand:focus-within, .door.heavyhand.chosen { background: #d3a6f017; } .heavyhand button { background: #35293f; } .heavyhand button:hover, .heavyhand button[data-hover] { background: #54406a; }
-.door.heavyhand .primary { background: var(--red); } .door.heavyhand .primary:hover { background: var(--bone); }
-.stage.heavyhand { background: #211a2b; touch-action: none; } .stage.heavyhand .grade { background: none; } .stage > .heavyhand-view { z-index: 4; pointer-events: auto; touch-action: none; cursor: none; }
-.heavyhand .race-count, .heavyhand .race-combo, .heavyhand .race-hint { text-shadow: 0 0 18px #211a2b, 0 1px 4px #211a2b; } .heavyhand .race-count small { color: var(--bone); } .heavyhand .race-combo { color: var(--bone); }
-.stones { position: absolute; z-index: 7; left: max(26px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 6px; pointer-events: none; }
-.stones i { width: 30px; height: 38px; background: var(--red); border-radius: 46% 54% 38% 42% / 58% 50% 44% 40%; box-shadow: 0 0 0 2px #211a2b99; transition: background .3s, scale .3s; } .stones i:nth-child(even) { height: 32px; rotate: 6deg; } .stones i[data-lost] { background: #211a2b99; scale: .72; }
+/* heavyhand (Attack on Titan): crimson & brass gold over dark Wall charcoal, Titan hardening crystals for stamina */
+.stage.heavyhand, .door.heavyhand { --red: #e0533c; --line: #e0533c55; --slab: #1a1614e6; --dim: #d4c8ba; --acid: #f5c857; }
+.door.heavyhand:hover, .door.heavyhand:focus-within, .door.heavyhand.chosen { background: #e0533c18; } .heavyhand button { background: #2d2522; } .heavyhand button:hover, .heavyhand button[data-hover] { background: #4a3731; }
+.door.heavyhand .primary { background: var(--red); color: #160f0d; } .door.heavyhand .primary:hover { background: var(--bone); }
+.stage.heavyhand { background: #1a1614; touch-action: none; } .stage.heavyhand .grade { background: none; } .stage > .heavyhand-view { z-index: 4; pointer-events: auto; touch-action: none; cursor: none; }
+.heavyhand .race-count, .heavyhand .race-combo, .heavyhand .race-hint { text-shadow: 0 0 18px #1a1614, 0 1px 4px #1a1614; } .heavyhand .race-count small { color: var(--bone); } .heavyhand .race-combo { color: var(--acid); }
+.stones { position: absolute; z-index: 7; left: max(26px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
+.stones i { width: 24px; height: 38px; background: linear-gradient(160deg, #e8f8ff, #8cd4f5 55%, #4688ad); clip-path: polygon(50% 0%, 100% 24%, 82% 100%, 18% 100%, 0% 24%); filter: drop-shadow(0 0 6px #8cd4f588); transition: background .3s, scale .3s, opacity .3s; } .stones i:nth-child(even) { height: 33px; } .stones i[data-lost] { background: #2b2624aa; filter: none; scale: .72; opacity: .55; }
 .hurt { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; background: radial-gradient(75% 75% at 50% 50%, #0000 45%, #e2604acc); } .hurt.on { animation: hurt .7s ease-out; } @keyframes hurt { from { opacity: 1; } }
 .paused span { font: 500 26px/1.1 var(--display); } .heavyhand .debug { top: 84px; }
 @media (max-width: 720px) { .stones i { width: 20px; height: 26px; } .stones i:nth-child(even) { height: 22px; } .heavyhand .race-hint { bottom: 130px; } }

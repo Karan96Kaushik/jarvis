@@ -16,7 +16,7 @@ const GAMES: { id: Game; name: string; pitch: string; other: Input; otherLabel: 
   { id: 'rustbloom', name: 'RUSTBLOOM', pitch: 'Four things are left in a drowned city. Combine them and grow it back.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
   { id: 'palmstead', name: 'PALMSTEAD', pitch: 'A floating island to build on and break. No score, no rules.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
   { id: 'wrecklight', name: 'WRECKLIGHT', pitch: 'A road through deep space, and a lot of things in the way. Hit them.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with keys' },
-  { id: 'heavyhand', name: 'HEAVYHAND', pitch: 'You are the hill giant. The sea giants are coming, so throw the harbour at them.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
+  { id: 'heavyhand', name: 'ATTACK ON TITAN', pitch: 'Stand as the Attack Titan at the breach. Hurl the district to hold the Walls.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
 ];
 
 /** Real pictures of the 3D games; the other two are drawn from their own parts. */
@@ -34,7 +34,7 @@ export function Menu({ onStart, onCancel }: { onStart: (game: Game, input: Input
   const busy = phase === 'loading', [asking, setAsking] = useState(() => loadChoice() === null);
   const done = useMemo<Partial<Record<Game, string>>>(() => {
     const { count, total } = progress(), best = loadBest(), felled = loadFelled();
-    return { rustbloom: count > 4 ? `${count} of ${total} found` : '', wrecklight: best > 2 ? `Best run ${best}` : '', heavyhand: felled ? `Most felled ${felled}` : '' };
+    return { rustbloom: count > 4 ? `${count} of ${total} found` : '', wrecklight: best > 2 ? `Best run ${best}` : '', heavyhand: felled ? `Most slain ${felled}` : '' };
   }, []);
   return (
     <section className="menu" aria-busy={busy}>
