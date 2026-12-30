@@ -122,10 +122,15 @@ An original game: its giants, setting and rules were made for this app.
 | Punch a giant up close | Make a fist | Click or tap it |
 
 Nobody comes until you first pick something up. Heads take double damage, legs trip, and a heavy hit on an arm knocks it off.
-Barrels explode, bells stun, and small giants can be picked up and thrown. Whatever you are holding blocks one blow. Five
+The arm lands within reach, and hits hard when thrown back. Wounds glow and shell drops off as a giant tires. From the third wave
+come reefbacks, whose coral plate takes three points of body blows before it breaks, so aim for the head or legs. Barrels explode, bells stun, and small giants can be picked up and thrown. Whatever you are holding blocks one blow. Five
 blows and you are down; each wave cleared gives one back. An elder comes every fourth wave. `P` pauses, `M` turns sound on or off, and `I`
 shows speed figures. All sounds are made in code, and come from the side and distance of whatever made them.
 The music is made up as you play and follows the fight. `N`, or the help panel, turns it off on its own.
+
+With a camera the fight starts in **AR**: the harbour goes, and the giants walk about in your own room, lit to match it and casting
+shadows on the floor. The AR button, or `V`, switches between the two. This is AR on a laptop screen, using its webcam. The floor is
+assumed to be level and in front of you, not measured, and people and furniture do not hide the giants. Headsets are not supported.
 
 ## Where things are
 

@@ -24,7 +24,7 @@ for (let seed = 1; seed <= 16; seed++) {
   }
   waves += f.wave; assert.ok(f.felled > 3, `seed ${seed} felled ${f.felled}`);
 }
-for (const type of ['grab', 'catch', 'throw', 'break', 'land', 'hit', 'arm', 'fell', 'blast', 'punch', 'struck', 'block', 'step', 'splash', 'sling', 'growl', 'wave']) assert.ok(seen.has(type), type);
+for (const type of ['grab', 'catch', 'throw', 'break', 'land', 'hit', 'arm', 'fell', 'blast', 'punch', 'struck', 'block', 'step', 'splash', 'sling', 'growl', 'wave', 'crack']) assert.ok(seen.has(type), type);
 assert.ok(most < 60, `${most} things at once`);
 
 // Nobody comes before the first grab; doing nothing afterwards loses; starting again puts everything back.
@@ -43,5 +43,16 @@ const target = (z, kind = 'boulder') => { const f = new Fight(dice(7)); f.things
 for (const z of [-20, -45, -80, -110]) for (const power of [0, .5, 1]) for (const kind of ['boulder', 'house', 'tree']) for (const part of [.6, .9]) {
   const f = target(z, kind), g = f.giants[0]; f.throwIt('a', [aim({ x: 5, y: floor(z) + 14 * part, z })], power); for (let i = 0; i < 260 && g.hp === 40; i++) f.step(1 / 60);
   assert.equal(40 - g.hp, KINDS[kind].hurt * (part > .8 ? 2 : 1), `${kind} at ${z}, power ${power}, part ${part}`);
+}
+// A reefback's plate takes body blows until it breaks; its head is never covered.
+const plated = (part) => { const f = target(-45), g = f.giants[0]; Object.assign(g, { breed: 'reefback', plate: 3 }); f.throwIt('a', [aim({ x: 5, y: 14 * part, z: -45 })], .7); for (let i = 0; i < 200; i++) f.step(1 / 60); return [g.hp, g.plate]; };
+assert.deepEqual(plated(.6), [40, 1]); assert.deepEqual(plated(.9), [36, 3]);
+// An arm knocked off at any distance lands where it can be picked up, and hurts when thrown back.
+for (const z of [-20, -45, -80, -110]) {
+  const f = target(z, 'house'), g = f.giants[0]; f.giants[0].x = g.to = 5; const t = f.held('a'); Object.assign(t, { state: 'fly', by: '', x: 5 + 14 * .24, y: floor(z) + 14 * .6, z: z + 4, vx: 0, vy: 0, vz: -40, hit: [] });
+  for (let i = 0; i < 400; i++) f.step(1 / 60); const limb = f.things.find((o) => o.kind === 'limb'); assert.ok(!g.right && limb?.state === 'rest', `limb from ${z}`);
+  assert.equal(f.grab('b', aim(limb))?.kind, 'limb', `reach limb from ${z}`); f.move('b', HOLD);
+  Object.assign(g, { x: 5, z, state: 'rest', t: -99, push: 0 }); f.take(); for (let i = 0; i < 40; i++) f.step(1 / 60); assert.ok(!f.take().some((e) => e.type === 'block'));   // standing still, so it cannot strike the limb out of your hand
+  const hp = g.hp; f.throwIt('b', [aim({ x: g.x, y: floor(g.z) + g.h * .6, z: g.z })], .8); for (let i = 0; i < 200 && g.hp === hp; i++) f.step(1 / 60); assert.equal(hp - g.hp, 3);
 }
 console.log({ mostThings: most, wavesPerRun: +(waves / 16).toFixed(1) });

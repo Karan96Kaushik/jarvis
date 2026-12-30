@@ -3,6 +3,7 @@ import { FullScreenButton } from '../components/FullScreen';
 import { Help, HelpButton, QualityChoice, useHelp } from '../components/Help';
 import { GpuClock } from '../gpu';
 import { setHandler, TOUCH } from '../interaction';
+import { RoomLight } from '../palmstead/room';
 import { loadQuality, saveQuality, type Quality } from '../quality';
 import { useStore } from '../store';
 import { loadBest, saveBest } from './best';
@@ -12,19 +13,20 @@ import { loadMusic, saveMusic, tension } from './music';
 import { Scene } from './scene';
 import { loadSound, saveSound, Sound } from './sound';
 
+const ROOM_GAP = 700;    // ms between looks at how the room is lit, in AR
 const CAMERA_GAP = 24;   // ms between pictures while the camera runs, leaving graphics time for hand tracking
 const HOW = {
   camera: ['Pinch to pick something up.', 'Flick your hand at a giant and open it to throw.'],
   touch: ['Hold a finger on a rock, a boat or a house to pick it up.', 'Flick it at a giant and let go.'],
   mouse: ['Press and hold on a rock, a boat or a house to pick it up.', 'Flick it at a giant and let go.'],
 };
-const TOLD: Partial<Record<Happening['type'], string>> = { catch: 'Caught', block: 'Blocked', struck: 'That one got you', arm: 'Took its arm off' };
+const TOLD: Partial<Record<Happening['type'], string>> = { catch: 'Caught', block: 'Blocked', struck: 'That one got you', arm: 'Its arm is yours. Throw it!' };
 
 export default function Heavyhand({ onExit }: { onExit: () => void }) {
   const camera = useStore((s) => s.source) === 'camera', how = camera ? HOW.camera : TOUCH ? HOW.touch : HOW.mouse;
   const view = useRef<HTMLCanvasElement>(null), count = useRef<HTMLSpanElement>(null), best = useRef<HTMLElement>(null), hint = useRef<HTMLParagraphElement>(null), shout = useRef<HTMLParagraphElement>(null), hearts = useRef<HTMLDivElement>(null), hurt = useRef<HTMLDivElement>(null), debug = useRef<HTMLPreElement>(null);
   const [fight] = useState(() => { const f = new Fight(); f.best = loadBest(); return f; }), [grip] = useState(() => new Grip(fight, camera)), scene = useRef<Scene | null>(null);
-  const [see, setSee] = useState(false), [failed, setFailed] = useState(false), [debugging, setDebugging] = useState(false), [down, setDown] = useState(false);
+  const [see, setSee] = useState(camera), [failed, setFailed] = useState(false), [debugging, setDebugging] = useState(false), [down, setDown] = useState(false);
   const [help, setHelp] = useHelp(), [quality, setQuality] = useState<Quality>(loadQuality), [paused, setPaused] = useState(false); grip.still = help || paused;
   const sound = useRef<Sound | null>(null), [loud, setLoud] = useState(loadSound), [tune, setTune] = useState(loadMusic), quiet = help || paused;
 
@@ -44,13 +46,15 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
     scene.current = world; grip.eye = world; grip.onPunch = (side) => world.lunge(side); setHandler(grip);
     if (import.meta.env.DEV) Object.assign(window, { heavyhand: { fight, grip, world } });   // for testing in the console
     const clock = new GpuClock(canvas.getContext('webgl2')), text = (el: HTMLElement | null, t: string) => { if (el && el.textContent !== t) el.textContent = t; };
+    const room = camera ? new RoomLight(document.querySelector<HTMLVideoElement>('.stage > video')!) : null; let looked = 0;
     let last = 0, told = 0, shown = 0, frames = 0, spent = 0, until = 0, resized = false; const say = (t: string, ms: number) => { text(shout.current, t); until = performance.now() + ms; };
     const show = world.show.bind(world);
-    world.show = (e) => { show(e); sound.current?.play(e); const t = e.type === 'wave' ? `Wave ${e.size}` : e.type === 'fell' && e.size > 1.4 ? 'The elder is down' : e.type === 'hit' && e.zone === 'head' ? 'Right on the head' : TOLD[e.type]; if (t && !fight.over) say(t, e.type === 'wave' ? 1900 : 900); if (e.type === 'struck' && hurt.current) { hurt.current.classList.remove('on'); void hurt.current.offsetWidth; hurt.current.classList.add('on'); } if (e.type === 'down') { saveBest(fight.best); setDown(true); until = 0; } };
+    world.show = (e) => { show(e); sound.current?.play(e); const t = e.type === 'wave' ? `Wave ${e.size}` : e.type === 'fell' && e.size > 1.4 ? 'The elder is down' : e.type === 'crack' ? (e.size > 1 ? 'Its plate is broken' : 'The plate took it. Aim high or low') : e.type === 'hit' && e.zone === 'head' ? 'Right on the head' : TOLD[e.type]; if (t && !fight.over) say(t, e.type === 'wave' ? 1900 : 900); if (e.type === 'struck' && hurt.current) { hurt.current.classList.remove('on'); void hurt.current.offsetWidth; hurt.current.classList.add('on'); } if (e.type === 'down') { saveBest(fight.best); setDown(true); until = 0; } };
     grip.frame = (now) => {
       if (camera && now - last < CAMERA_GAP) return; const gap = now - (last || now), dt = Math.min(gap / 1000, .1), began = performance.now(); last = now;
       // While paused the last picture simply stays up, and is drawn again only if the window changes.
       if (grip.still) { if (resized) { resized = false; world.frame(0, grip.read(0)); } shown = now; frames = spent = 0; return; }
+      if (room && world.clear && now - looked > ROOM_GAP) { looked = now; world.match(room.read()); }
       const hands = grip.read(dt); fight.step(dt * world.tempo); sound.current?.score(tension(fight)); if (debug.current) clock.begin(); world.frame(dt, hands); clock.end(); frames++; spent += performance.now() - began;
       if (now - told > 90) {
         told = now; text(count.current, String(fight.felled)); text(best.current, fight.best > 0 ? `felled, best ${fight.best}` : 'felled');
@@ -60,7 +64,7 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
       }
       if (now - shown > 500) { const l = world.load(); if (debug.current) debug.current.textContent = `Picture   ${(frames / (now - shown) * 1000).toFixed(0)} fps, ${(spent / frames).toFixed(1)} ms of processor each\nGraphics  ${clock.text}\nDrawing   ${l.calls} calls, ${l.triangles.toLocaleString('en-GB')} triangles, sharpness ${l.ratio.toFixed(2)}, quality ${l.level}\nFight     ${fight.giants.length} giants, ${fight.things.length} things, ${l.bits} pieces`; shown = now; frames = spent = 0; }
     };
-    const key = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'p') setPaused((p) => !p); if (k === 'm') setLoud((on) => !on); if (k === 'n') setTune((on) => !on); if (k === 'i') setDebugging((on) => !on); };
+    const key = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'p') setPaused((p) => !p); if (k === 'm') setLoud((on) => !on); if (k === 'n') setTune((on) => !on); if (k === 'v' && camera) setSee((on) => !on); if (k === 'i') setDebugging((on) => !on); };
     const move = (e: PointerEvent) => { if (e.pointerType !== 'touch') grip.pointAt({ x: e.clientX, y: e.clientY }); }, away = () => grip.pointAt(null), resize = () => { world.resize(); resized = true; }, menu = (e: Event) => e.preventDefault(), leave = () => { saveBest(fight.best); if (document.hidden) setPaused(true); };
     addEventListener('keydown', key); addEventListener('resize', resize); addEventListener('pagehide', leave); document.addEventListener('visibilitychange', leave); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerleave', away); canvas.addEventListener('contextmenu', menu);
     return () => {
@@ -76,7 +80,7 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
       <div ref={hurt} className="hurt" aria-hidden="true" />
       <header className="race-top">
         <button data-tap onClick={onExit}>Menu</button><span className="spacer" />
-        {camera && <button data-tap onClick={() => setSee(!see)}>{see ? 'Hide camera' : 'Show camera'}</button>}
+        {camera && <button data-tap aria-pressed={see} title="Fight in your own room (V)" onClick={() => setSee(!see)}>{see ? 'Harbour' : 'AR'}</button>}
         <button data-tap title="Sound (M)" onClick={() => setLoud(!loud)}>{loud ? 'Mute' : 'Unmute'}</button>
         <button data-tap title="Pause (P)" onClick={() => setPaused(true)}>Pause</button><FullScreenButton /><HelpButton onOpen={() => setHelp(true)} />
       </header>

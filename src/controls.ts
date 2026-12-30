@@ -31,7 +31,7 @@ export const CONTROLS: Record<Game, { hands: Rows; mouse?: Rows; touch?: Rows; k
     hands: [['Pinch', 'Pick something up'], ['Flick and open', 'Throw it'], ['Pinch a flying rock', 'Catch it'], ['Make a fist', 'Punch, up close']],
     mouse: [['Press and hold', 'Pick something up'], ['Flick and let go', 'Throw it'], ['Press on a flying rock', 'Catch it'], ['Click a close giant', 'Punch it']],
     touch: [['Hold a finger', 'Pick something up'], ['Flick and let go', 'Throw it'], ['Touch a flying rock', 'Catch it'], ['Tap a close giant', 'Punch it']],
-    keys: [['P', 'Pause'], ['M', 'Sound on or off'], ['N', 'Music on or off'], ['I', 'Speed figures']],
+    keys: [['P', 'Pause'], ['M', 'Sound on or off'], ['N', 'Music on or off'], ['V', 'AR or harbour, with a camera'], ['I', 'Speed figures']],
   },
 };
 /** Work everywhere. */

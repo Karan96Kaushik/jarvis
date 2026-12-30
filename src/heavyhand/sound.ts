@@ -88,6 +88,7 @@ export class Sound {
       case 'arm': this.hiss(to, { from: 1500, to: 300, long: .12, loud: .8, type: 'bandpass', q: 2 }); this.crumble(to, 6, 1300, .6); break;
       case 'fell': this.voice(to, 105 / size, 42 / size, 1.1, .8); this.tone(to, { from: 60, to: 26, long: 1, loud: .9, wait: .9 }); this.hiss(to, { from: 400, to: 70, long: .9, loud: .6, wait: .9 }); break;
       case 'blast': this.tone(to, { from: 95, to: 24, long: 1.1, loud: 1 }); this.hiss(to, { from: 3800, to: 80, long: 1.2, loud: 1 }); this.crumble(to, 6, 700, .4); break;
+      case 'crack': this.thud(to, .7, .6); this.crumble(to, size > 1 ? 9 : 3, 1700, .6); break;
       case 'punch': this.thud(to, 1.2, .9); break;
       case 'struck': this.thud(to, 1.7, 1); this.tone(to, { from: 170, to: 55, long: .5, loud: .4, wave: 'triangle' }); break;
       case 'block': this.thud(to, 1, .8); this.crumble(to, 4, 1100, .5); break;
