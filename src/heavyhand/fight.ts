@@ -31,7 +31,7 @@ export type Giant = {
   id: number; breed: Breed; x: number; z: number; to: number; h: number; hp: number; stride: number; push: number; left: boolean; right: boolean; colour: number; age: number; flash: number;
   state: 'walk' | 'reel' | 'trip' | 'windup' | 'swing' | 'rest' | 'sling' | 'fall'; t: number;
 };
-export type Happening = P3 & { type: 'grab' | 'catch' | 'throw' | 'break' | 'land' | 'hit' | 'arm' | 'fell' | 'blast' | 'punch' | 'struck' | 'block' | 'step' | 'splash' | 'sling' | 'wave' | 'down'; kind?: Kind; size: number; zone?: Zone; giant?: number };
+export type Happening = P3 & { type: 'grab' | 'catch' | 'throw' | 'break' | 'land' | 'hit' | 'arm' | 'fell' | 'blast' | 'punch' | 'struck' | 'block' | 'step' | 'splash' | 'sling' | 'growl' | 'wave' | 'down'; kind?: Kind; size: number; zone?: Zone; giant?: number };
 export type Zone = 'head' | 'body' | 'legs';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -153,7 +153,7 @@ export class Fight {
 
   private walk(g: Giant, dt: number) {
     g.t += dt; g.age += dt; g.flash = Math.max(0, g.flash - dt * 4); g.z += g.push * dt; g.push *= Math.exp(-dt * 4);
-    const go = (state: Giant['state']) => { g.state = state; g.t = 0; }, stop = CFG.front - (g.h - 14) * .45, { pace } = BREEDS[g.breed];
+    const go = (state: Giant['state']) => { g.state = state; g.t = 0; if (state === 'windup') this.tell('growl', { x: g.x, y: g.h, z: g.z }, g.h / 14); }, stop = CFG.front - (g.h - 14) * .45, { pace } = BREEDS[g.breed];
     if (this.over && g.state !== 'fall') { if (g.state !== 'walk') go('walk'); return; }
     if (g.state === 'walk') {
       const before = Math.floor(g.stride / Math.PI), quick = pace * (g.z < CFG.shore ? 1.55 : 1); g.stride += dt * quick / g.h * 5.2; g.z += quick * dt; g.x += clamp(g.to - g.x, -1, 1) * dt * quick * .42;

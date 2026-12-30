@@ -24,7 +24,7 @@ for (let seed = 1; seed <= 16; seed++) {
   }
   waves += f.wave; assert.ok(f.felled > 3, `seed ${seed} felled ${f.felled}`);
 }
-for (const type of ['grab', 'catch', 'throw', 'break', 'land', 'hit', 'arm', 'fell', 'blast', 'punch', 'struck', 'block', 'step', 'splash', 'sling', 'wave']) assert.ok(seen.has(type), type);
+for (const type of ['grab', 'catch', 'throw', 'break', 'land', 'hit', 'arm', 'fell', 'blast', 'punch', 'struck', 'block', 'step', 'splash', 'sling', 'growl', 'wave']) assert.ok(seen.has(type), type);
 assert.ok(most < 60, `${most} things at once`);
 
 // Nobody comes before the first grab; doing nothing afterwards loses; starting again puts everything back.

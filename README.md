@@ -123,7 +123,8 @@ An original game: its giants, setting and rules were made for this app.
 
 Nobody comes until you first pick something up. Heads take double damage, legs trip, and a heavy hit on an arm knocks it off.
 Barrels explode, bells stun, and small giants can be picked up and thrown. Whatever you are holding blocks one blow. Five
-blows and you are down; each wave cleared gives one back. An elder comes every fourth wave. `P` pauses and `I` shows speed figures.
+blows and you are down; each wave cleared gives one back. An elder comes every fourth wave. `P` pauses, `M` turns sound on or off, and `I`
+shows speed figures. All sounds are made in code, and come from the side and distance of whatever made them.
 
 ## Where things are
 
@@ -153,6 +154,7 @@ blows and you are down; each wave cleared gives one back. An elder comes every f
 | `src/wrecklight/lens.ts` | Glow, motion blur, colour and the quality levels |
 | `src/heavyhand/fight.ts` | Heavyhand's things, giants, throws and waves, with no screen code. `npm run check` tests it |
 | `src/heavyhand/grip.ts` | Turns hands, mouse and touch into grabbing, throwing and punching. Tuning values are at the top |
+| `src/heavyhand/sound.ts` | Heavyhand's sounds. Tuning values are at the top |
 | `src/heavyhand/scene.ts`, `models.ts` | Heavyhand's 3D view, and the shapes in it |
 | `src/quality.ts`, `gpu.ts` | The picture quality setting; graphics time per picture, shown by `D` and `I` where the browser allows |
 | `src/controls.ts`, `src/components/Help.tsx` | The controls listed in the help panel and on the menu |

@@ -38,6 +38,6 @@ Next: drive it with a real camera, then tune the values at the top of `pilot.ts`
 | --- | --- | --- |
 | Throwing | Rocks, trees, carts, boats, houses, bells, exploding barrels, small giants; catching, blocking, punching | Two-handed lifts, tearing off a giant's arm to throw |
 | Giants | Waders, slingers that throw back, elders, waves | More kinds, damage that shows |
-| Sound | None | Footsteps, impacts, the bell |
+| Sound | Footsteps, throws, a break for each material, the bell, giants' voices, sea and wind | Music, a volume setting |
 
 Next: play it with a real camera, then tune the values at the top of `grip.ts`. So far it was checked with a mouse and simulated hands.
