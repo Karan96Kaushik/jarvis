@@ -21,11 +21,13 @@ export class Lens {
       gl_FragColor = vec4(s, 1.); }`, { map: { value: null }, first: { value: 0 } });
   private up = this.pass(`uniform sampler2D map; varying vec2 vUv; void main() { vec2 p = 1. / vec2(textureSize(map, 0)); vec3 s = vec3(0.);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texture2D(map, vUv + vec2(x, y) * p).rgb * (2. - abs(float(x))) * (2. - abs(float(y))); gl_FragColor = vec4(s / 16. * .85, 1.); }`, { map: { value: null } }, true);
-  private last = this.pass(`uniform sampler2D map, deep, glow; uniform mat4 back, onto; uniform vec3 me; uniform vec4 shock; uniform vec2 wide; uniform float go, split, bright, time, samples, frame; varying vec2 vUv;
+  private last = this.pass(`uniform sampler2D map, deep, glow; uniform mat4 back, onto; uniform vec3 me; uniform vec4 shock; uniform vec2 wide; uniform float go, split, bright, time, samples, frame; uniform sampler2D crowd; uniform vec4 fold; uniform vec3 stand; varying vec2 vUv;
     vec3 world(vec2 uv, float d) { vec4 p = back * vec4(vec3(uv, d) * 2. - 1., 1.); return p.xyz / p.w; }
     // The player's own car keeps pace with the camera, so it stays sharp.
     float mine(vec3 p) { vec3 q = abs(p - me - vec3(0., .65, .1)); return step(q.x, 2.4) * step(q.y, 1.05) * step(q.z, 3.1) * step(.03, p.y - me.y); }
     vec3 film(vec3 x) { x *= .72; return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+    // How much of what is drawn here lies behind a person in the camera picture. The picture is mirrored, and its first row is the top.
+    float behind(vec2 uv, float d) { vec2 q = (uv - .5) * fold.xy; q = vec2(.5 - q.x, .5 - q.y); float z = fold.z * fold.w / (fold.w - d * (fold.w - fold.z)); return smoothstep(.35, .75, texture2D(crowd, q).r) * smoothstep(stand.x, stand.y, z) * stand.z; }
     float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
     void main() { vec2 uv = vUv, from = (uv - shock.xy) * wide; float r = length(from), ring = exp(-pow((r - shock.z) * 9., 2.)) * shock.w; uv -= from / max(r, .001) / wide * ring * .05;
       vec4 c; float d = texture2D(deep, uv).r;
@@ -45,9 +47,12 @@ export class Lens {
       g = mix(vec3(dot(g, vec3(.2126, .7152, .0722))), g, 1.1); g = mix(g, g * g * (3. - 2. * g), .18); g += vec3(.0, .006, .014) * (1. - g);
       g = mix(g * 12.92, 1.055 * pow(max(g, vec3(.0001)), vec3(1. / 2.4)) - .055, step(.0031308, g));
       g += (grain(gl_FragCoord.xy + fract(time) * 91.) - .5) * .02;
+      if (stand.z > 0.) a *= 1. - behind(uv, d);
       vec2 v = vUv - .5; float dark = 1. - dot(v, v) * .55; gl_FragColor = vec4(g * a * dark, 1. - (1. - a) * dark); }`,
-    { map: { value: null }, deep: { value: null }, glow: { value: null }, back: { value: new THREE.Matrix4() }, onto: { value: new THREE.Matrix4() }, me: { value: new THREE.Vector3() }, shock: { value: new THREE.Vector4(.5, .5, 0, 0) }, wide: { value: new THREE.Vector2(1, 1) }, go: { value: 0 }, split: { value: 0 }, bright: { value: 1 }, time: { value: 0 }, samples: { value: 9 }, frame: { value: 0 } });
+    { map: { value: null }, deep: { value: null }, glow: { value: null }, back: { value: new THREE.Matrix4() }, onto: { value: new THREE.Matrix4() }, me: { value: new THREE.Vector3() }, shock: { value: new THREE.Vector4(.5, .5, 0, 0) }, wide: { value: new THREE.Vector2(1, 1) }, go: { value: 0 }, split: { value: 0 }, bright: { value: 1 }, time: { value: 0 }, samples: { value: 9 }, frame: { value: 0 },
+      crowd: { value: null }, fold: { value: new THREE.Vector4(1, 1, .1, 100) }, stand: { value: new THREE.Vector3(0, 1, 0) } });
   level = 2;
+  /** `crowd` is a mask of people, `fold` how much of it is in view and the near and far limits, `stand` the depths they stand between and how much they hide. */
   /** Values the scene sets: speed of the road, colour fringing, exposure, the player's place, and a shockwave (x, y, size, strength). */
   readonly set = this.last.uniforms;
 

@@ -1,17 +1,18 @@
 /// <reference lib="webworker" />
-import { FaceLandmarker, FilesetResolver, HandLandmarker, type FaceLandmarkerResult } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, FilesetResolver, HandLandmarker, ImageSegmenter, type FaceLandmarkerResult } from '@mediapipe/tasks-vision';
 import type { Link, Pt, RawEye, RawFace } from './types';
 
-export type Kind = 'hands' | 'face';
+export type Kind = 'hands' | 'face' | 'people';
 export type ToWorker = { init: Kind } | { frame: ImageBitmap; t: number };
 export type FromWorker =
   | { ready: true; mesh: Link[]; contour: Link[] }
   | { error: string }
   | { t: number; hands: Pt[][]; light: number }
-  | { t: number; face: RawFace | null; light: number };
+  | { t: number; face: RawFace | null; light: number }
+  | { t: number; people: Uint8Array<ArrayBuffer>; w: number; h: number; light: number };
 
 const MODELS = 'https://storage.googleapis.com/mediapipe-models';
-const post = (m: FromWorker) => (self as DedicatedWorkerGlobalScope).postMessage(m);
+const post = (m: FromWorker, move: Transferable[] = []) => (self as DedicatedWorkerGlobalScope).postMessage(m, move);
 const links = (c: { start: number; end: number }[]): Link[] => c.map(({ start, end }) => [start, end]);
 
 type Delegate = 'GPU' | 'CPU';
@@ -20,7 +21,7 @@ async function firstOf<T>(order: Delegate[], make: (d: Delegate) => Promise<T>) 
 }
 
 /**
- * Hands run on the GPU and the face on the CPU. With both on the GPU they queue behind each other,
+ * Hands run on the GPU, and the face and the people mask on the CPU. With both on the GPU they queue behind each other,
  * which measured slower than one GPU model plus one CPU model.
  */
 async function load(kind: Kind) {
@@ -29,6 +30,10 @@ async function load(kind: Kind) {
   if (kind === 'hands') return firstOf(['GPU', 'CPU'], (delegate) => HandLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: `${MODELS}/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`, delegate },
     runningMode: 'VIDEO', numHands: 2,
+  }));
+  if (kind === 'people') return firstOf(['CPU', 'GPU'], (delegate) => ImageSegmenter.createFromOptions(files, {
+    baseOptions: { modelAssetPath: `${MODELS}/image_segmenter/selfie_segmenter_landscape/float16/latest/selfie_segmenter_landscape.tflite`, delegate },
+    runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false,
   }));
   return firstOf(['CPU', 'GPU'], (delegate) => FaceLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: `${MODELS}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`, delegate },
@@ -58,6 +63,16 @@ function toFace(r: FaceLandmarkerResult): RawFace | null {
   };
 }
 
+/** The mask, packed into bytes. The model gives one layer for people, or a background layer first. */
+function toMask(segmenter: ImageSegmenter, frame: ImageBitmap | OffscreenCanvas, now: number) {
+  const result = segmenter.segmentForVideo(frame, now), masks = result.confidenceMasks ?? [], mask = masks[masks.length - 1];
+  try {
+    if (!mask) return null;
+    const from = mask.getAsFloat32Array(), data = new Uint8Array(from.length); for (let i = 0; i < from.length; i++) data[i] = from[i] * 255;
+    return { data, w: mask.width, h: mask.height };
+  } finally { result.close(); }
+}
+
 const probe = new OffscreenCanvas(32, 18).getContext('2d', { willReadFrequently: true })!;
 function brightness(frame: ImageBitmap) {
   probe.drawImage(frame, 0, 0, 32, 18);
@@ -67,7 +82,7 @@ function brightness(frame: ImageBitmap) {
   return sum / (d.length / 4);
 }
 
-let model: HandLandmarker | FaceLandmarker;
+let model: HandLandmarker | FaceLandmarker | ImageSegmenter;
 let light = 128, lightAt = -Infinity;
 
 self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
@@ -77,7 +92,7 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       // Compile shaders now, not on the first real frame.
       const blank = new OffscreenCanvas(640, 360);
       blank.getContext('2d')!.fillRect(0, 0, 640, 360);
-      model.detectForVideo(blank, performance.now());
+      if (model instanceof ImageSegmenter) toMask(model, blank, performance.now()); else model.detectForVideo(blank, performance.now());
       post({
         ready: true, mesh: links(FaceLandmarker.FACE_LANDMARKS_TESSELATION), contour: links(FaceLandmarker.FACE_LANDMARKS_CONTOURS),
       });
@@ -87,6 +102,7 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     try {
       if (now - lightAt > 1000) { light = brightness(frame); lightAt = now; }
       if (model instanceof HandLandmarker) post({ t, hands: model.detectForVideo(frame, now).landmarks, light });
+      else if (model instanceof ImageSegmenter) { const m = toMask(model, frame, now); if (m) post({ t, people: m.data, w: m.w, h: m.h, light }, [m.data.buffer]); else post({ error: 'No mask' }); }
       else post({ t, face: toFace(model.detectForVideo(frame, now)), light });
     } finally { frame.close(); }
   } catch (e) {

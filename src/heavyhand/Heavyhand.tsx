@@ -6,6 +6,7 @@ import { setHandler, TOUCH } from '../interaction';
 import { RoomLight } from '../palmstead/room';
 import { loadQuality, saveQuality, type Quality } from '../quality';
 import { useStore } from '../store';
+import { loadPeople, people, savePeople } from '../tracking/people';
 import { loadBest, saveBest } from './best';
 import { CFG, Fight, type Happening } from './fight';
 import { Grip } from './grip';
@@ -26,7 +27,7 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
   const camera = useStore((s) => s.source) === 'camera', how = camera ? HOW.camera : TOUCH ? HOW.touch : HOW.mouse;
   const view = useRef<HTMLCanvasElement>(null), count = useRef<HTMLSpanElement>(null), best = useRef<HTMLElement>(null), hint = useRef<HTMLParagraphElement>(null), shout = useRef<HTMLParagraphElement>(null), hearts = useRef<HTMLDivElement>(null), hurt = useRef<HTMLDivElement>(null), debug = useRef<HTMLPreElement>(null);
   const [fight] = useState(() => { const f = new Fight(); f.best = loadBest(); return f; }), [grip] = useState(() => new Grip(fight, camera)), scene = useRef<Scene | null>(null);
-  const [see, setSee] = useState(camera), [failed, setFailed] = useState(false), [debugging, setDebugging] = useState(false), [down, setDown] = useState(false);
+  const [see, setSee] = useState(camera), [among, setAmong] = useState(loadPeople), [failed, setFailed] = useState(false), [debugging, setDebugging] = useState(false), [down, setDown] = useState(false);
   const [help, setHelp] = useHelp(), [quality, setQuality] = useState<Quality>(loadQuality), [paused, setPaused] = useState(false); grip.still = help || paused;
   const sound = useRef<Sound | null>(null), [loud, setLoud] = useState(loadSound), [tune, setTune] = useState(loadMusic), quiet = help || paused;
 
@@ -46,7 +47,7 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
     scene.current = world; grip.eye = world; grip.onPunch = (side) => world.lunge(side); setHandler(grip);
     if (import.meta.env.DEV) Object.assign(window, { heavyhand: { fight, grip, world } });   // for testing in the console
     const clock = new GpuClock(canvas.getContext('webgl2')), text = (el: HTMLElement | null, t: string) => { if (el && el.textContent !== t) el.textContent = t; };
-    const room = camera ? new RoomLight(document.querySelector<HTMLVideoElement>('.stage > video')!) : null; let looked = 0;
+    const film = document.querySelector<HTMLVideoElement>('.stage > video')!, room = camera ? new RoomLight(film) : null; let looked = 0;
     let last = 0, told = 0, shown = 0, frames = 0, spent = 0, until = 0, resized = false; const say = (t: string, ms: number) => { text(shout.current, t); until = performance.now() + ms; };
     const show = world.show.bind(world);
     world.show = (e) => { show(e); sound.current?.play(e); const t = e.type === 'wave' ? `Wave ${e.size}` : e.type === 'fell' && e.size > 1.4 ? 'The elder is down' : e.type === 'crack' ? (e.size > 1 ? 'Its plate is broken' : 'The plate took it. Aim high or low') : e.type === 'hit' && e.zone === 'head' ? 'Right on the head' : TOLD[e.type]; if (t && !fight.over) say(t, e.type === 'wave' ? 1900 : 900); if (e.type === 'struck' && hurt.current) { hurt.current.classList.remove('on'); void hurt.current.offsetWidth; hurt.current.classList.add('on'); } if (e.type === 'down') { saveBest(fight.best); setDown(true); until = 0; } };
@@ -55,6 +56,7 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
       // While paused the last picture simply stays up, and is drawn again only if the window changes.
       if (grip.still) { if (resized) { resized = false; world.frame(0, grip.read(0)); } shown = now; frames = spent = 0; return; }
       if (room && world.clear && now - looked > ROOM_GAP) { looked = now; world.match(room.read()); }
+      if (camera) world.crowd(people.wanted ? people.mask : null, film.videoWidth, film.videoHeight);
       const hands = grip.read(dt); fight.step(dt * world.tempo); sound.current?.score(tension(fight)); if (debug.current) clock.begin(); world.frame(dt, hands); clock.end(); frames++; spent += performance.now() - began;
       if (now - told > 90) {
         told = now; text(count.current, String(fight.felled)); text(best.current, fight.best > 0 ? `felled, best ${fight.best}` : 'felled');
@@ -72,6 +74,8 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
       removeEventListener('keydown', key); removeEventListener('resize', resize); removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', leave); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', away); canvas.removeEventListener('contextmenu', menu);
     };
   }, [fight, grip, camera, quality, how]);
+  useEffect(() => { people.wanted = camera && see && among && !quiet; return () => { people.wanted = false; }; }, [camera, see, among, quiet]);
+  useEffect(() => savePeople(among), [among]);
   useEffect(() => { if (scene.current) scene.current.clear = see; }, [see, quality]);
 
   return (
@@ -93,6 +97,7 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
       {paused && !help && <section className="paused"><p>Paused</p><button data-tap className="primary" onClick={() => setPaused(false)}>Carry on</button></section>}
       {help && <Help game="heavyhand" onClose={() => setHelp(false)}>
         <div className="choice tune" role="group" aria-label="Music"><h3>Music</h3><div><button data-tap aria-pressed={tune} onClick={() => setTune(true)}>On</button><button data-tap aria-pressed={!tune} onClick={() => setTune(false)}>Off</button></div><p>{loud ? 'It follows the fight.' : 'All sound is muted at the moment.'}</p></div>
+        {camera && <div className="choice tune" role="group" aria-label="People in AR"><h3>People in AR</h3><div><button data-tap aria-pressed={among} onClick={() => setAmong(true)}>In front</button><button data-tap aria-pressed={!among} onClick={() => setAmong(false)}>Off</button></div><p>Distant giants pass behind people. Turn it off if the picture slows down.</p></div>}
         <QualityChoice value={quality} onChange={(q) => { saveQuality(q); setQuality(q); }} /></Help>}
     </>
   );

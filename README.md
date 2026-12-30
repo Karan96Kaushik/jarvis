@@ -130,7 +130,11 @@ The music is made up as you play and follows the fight. `N`, or the help panel, 
 
 With a camera the fight starts in **AR**: the harbour goes, and the giants walk about in your own room, lit to match it and casting
 shadows on the floor. The AR button, or `V`, switches between the two. This is AR on a laptop screen, using its webcam. The floor is
-assumed to be level and in front of you, not measured, and people and furniture do not hide the giants. Headsets are not supported.
+assumed to be level and in front of you, not measured, and furniture does not hide the giants. Headsets are not supported.
+
+Distant giants pass behind people in the picture, you included, and still show faintly so you can aim. Close ones step in front. A
+small model finds people in each picture, in the browser like the rest. The help panel turns this off. If the model cannot load, the
+game plays on without it. The depth people stand at and how much they hide are `stand` and `hide`, at the top of `scene.ts`.
 
 ## Where things are
 
@@ -162,6 +166,7 @@ assumed to be level and in front of you, not measured, and people and furniture 
 | `src/heavyhand/grip.ts` | Turns hands, mouse and touch into grabbing, throwing and punching. Tuning values are at the top |
 | `src/heavyhand/sound.ts`, `music.ts` | Heavyhand's sounds and music. Tuning values are at the top |
 | `src/heavyhand/scene.ts`, `models.ts` | Heavyhand's 3D view, and the shapes in it |
+| `src/tracking/people.ts` | The mask of people in the camera picture, used by Heavyhand's AR |
 | `src/quality.ts`, `gpu.ts` | The picture quality setting; graphics time per picture, shown by `D` and `I` where the browser allows |
 | `src/controls.ts`, `src/components/Help.tsx` | The controls listed in the help panel and on the menu |
 | `src/components/Safety.tsx` | Loading, camera trouble and crash messages |

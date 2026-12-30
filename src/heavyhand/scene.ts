@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Puffs, Rings } from '../palmstead/effects';
 import { Batch } from '../palmstead/shapes';
 import type { Quality } from '../quality';
+import type { Mask } from '../tracking/people';
 import type { Pt } from '../tracking/types';
 import { Lens } from '../wrecklight/lens';
 import type { Room } from '../palmstead/sky';
@@ -10,7 +11,9 @@ import type { Eye, Shown } from './grip';
 import * as model from './models';
 
 /** Values worth tuning. */
-const CFG = { fov: 60, look: -.17, hands: 8, size: 1.75, bits: 420, bitsPhone: 200, grass: 2600, grassPhone: 900, slow: 21, slowCamera: 42 };
+const CFG = { fov: 60, look: -.17, hands: 8, size: 1.75, bits: 420, bitsPhone: 200, grass: 2600, grassPhone: 900, slow: 21, slowCamera: 42,
+  stand: [27, 32],   // people in the picture stand this deep: nearer things pass in front of them, further ones behind
+  hide: .8 };        // how much a person hides. The rest shows through, so a giant behind you is not lost
 const HIDES = ['#2f9c95', '#7a62b8', '#d39a35', '#4f86c6'], SHELLS = ['#f0d9b8', '#f3b7a0', '#b8d8cf', '#f2e2a4'], ELDER = '#3c5f78', CORAL = ['#ff9d7a', '#ffc861', '#f58bb4', '#f7e3b0'], KELP = ['#5d7a2c', '#4a6b3a', '#78822f'], SLATE = ['#8d93a0', '#7c828f', '#9a9fa8'], WALLS = ['#f1e4cc', '#e9c9ac', '#cfdcd4', '#f3d9a0', '#e4d3dc'];
 const DUST = '#c9b594', SPRAY = '#eaf4f2', SUN = new THREE.Vector3(-.55, .5, .42).normalize(), HAZE = '#d8c9cc';
 const BITS: Record<Kind, [string[], number]> = { boulder: [['#a9a6a6', '#8f8c8e', '#7f9a4c'], 12], rock: [['#e8a48c', '#7f8f98', '#f2e6d2'], 14], bale: [['#d9a93f', '#e8c566', '#b98527'], 22], tree: [['#8fae45', '#6b8f37', '#5b4436'], 18], cart: [['#a06d42', '#c7d06a', '#6e4d33'], 16], boat: [['#e9dcc3', '#2f7f86', '#a57448', '#e2b04a'], 20], house: [['#f1e4cc', '#56657a', '#5a4334', '#8d8a88'], 34], barrel: [['#a34832', '#38343a'], 10], bell: [['#ffd277', '#c98f38'], 9], pup: [['#2f9c95', '#f2e6d2', '#ff9d7a'], 16], limb: [['#2f9c95', '#f2e6d2', '#ff9d7a'], 16] };
@@ -32,7 +35,7 @@ export class Scene implements Eye {
   private trauma = 0; private slump = 0; private slowed = 0; private rested = 9; private ratio: number; private level: number; private gaps = { sum: 0, n: 0, done: false }; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private fight: Fight; private seeing: boolean; private phone: boolean;
   /** Everything that belongs to the harbour, hidden when the fight is in your own room. */
-  private outdoors: THREE.Object3D[] = []; private ground!: THREE.Mesh; private fill!: THREE.DirectionalLight; private ar = false;
+  private outdoors: THREE.Object3D[] = []; private ground!: THREE.Mesh; private fill!: THREE.DirectionalLight; private ar = false; private mask: THREE.DataTexture | null = null; private seen = 0;
 
   constructor(canvas: HTMLCanvasElement, fight: Fight, seeing: boolean, phone: boolean, quality: Quality = 'auto') {
     this.fight = fight; this.seeing = seeing; this.phone = phone; this.gaps.done = quality === 'best'; const plain = phone || seeing, { scene } = this;
@@ -61,13 +64,20 @@ export class Scene implements Eye {
     for (let i = 0; i < 200; i++) { const x = (i % 2 ? 1 : -1) * (37 + Math.random() * 44), z = -14 - Math.random() * 46, y = model.high(x, z); if (y < 1.5 || y > 19) continue; const k = .9 + Math.random() * .8; woods.add(x, y + k * 1.7, z, k, k, k, '#ffffff', Math.random() * 6); } woods.done();
     for (const [x, z, w, h] of [[-92, -150, 13, 34], [-70, -190, 9, 22], [-120, -205, 24, 46], [98, -176, 15, 40], [128, -160, 22, 28], [70, -240, 10, 26], [-30, -300, 16, 20], [34, -330, 26, 24]]) stacks.add(x, -2, z, w, h, w, '#b9a9b4', x); stacks.done();
     // In a real room only shadows fall on the floor. The floor itself is whatever the camera sees.
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 170).rotateX(-Math.PI / 2).translate(0, .02, -70), new THREE.ShadowMaterial({ opacity: .42, fog: false })); this.ground.receiveShadow = true; this.ground.visible = false; scene.add(this.ground);
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 170).rotateX(-Math.PI / 2).translate(0, .02, -70), new THREE.ShadowMaterial({ opacity: .42, fog: false, depthWrite: false })); this.ground.receiveShadow = true; this.ground.visible = false; scene.add(this.ground);
     this.outdoors = [this.dome, earth, built, sea, grass.mesh, woods.mesh, stacks.mesh];
     this.resize(); this.gl.compile(scene, this.camera);
   }
   /** AR: takes the harbour away, so the fight happens in the room the camera sees. */
   set clear(on: boolean) { this.ar = on; for (const o of this.outdoors) o.visible = !on; this.ground.visible = on; (this.scene.fog as THREE.FogExp2).density = on ? 0 : .0062; if (!on) this.match(null); }
   get clear() { return this.ar; }
+  /** Puts people from the camera picture in front of whatever is further off. `vw` and `vh` are the size of the video. */
+  crowd(m: Mask | null, vw: number, vh: number) {
+    const u = this.lens.set; if (!m || !this.ar || !vw || !vh) { u.stand.value.z = 0; return; }
+    if (!this.mask || this.mask.image.width !== m.w || this.mask.image.height !== m.h) { this.mask?.dispose(); this.mask = new THREE.DataTexture(m.data, m.w, m.h, THREE.RedFormat); this.mask.magFilter = this.mask.minFilter = THREE.LinearFilter; this.seen = 0; }
+    if (this.seen !== m.n) { this.seen = m.n; this.mask.image.data = m.data; this.mask.needsUpdate = true; }
+    const k = Math.max(innerWidth / vw, innerHeight / vh); u.crowd.value = this.mask; u.fold.value.set(innerWidth / (vw * k), innerHeight / (vh * k), this.camera.near, this.camera.far); u.stand.value.set(CFG.stand[0], CFG.stand[1], CFG.hide);
+  }
   /** Lights the giants like the room: how bright it is, what colour, and which side the light comes from. */
   match(room: Room | null) {
     const { sun, fill, scene } = this; if (!room) { sun.color.set('#ffe3bd'); sun.intensity = 3.6; fill.intensity = .8; scene.environmentIntensity = .8; sun.position.copy(SUN).multiplyScalar(90).add(V.set(0, 0, -34)); return; }
@@ -211,7 +221,7 @@ export class Scene implements Eye {
     if (mean < (this.seeing ? CFG.slowCamera : CFG.slow)) return; if (this.ratio > .95) this.ratio *= .84; else if (this.level > 0) this.level--; else if (this.ratio > .7) this.ratio *= .84; else { gaps.done = true; return; } this.resize();
   }
   load() { const { calls, triangles } = this.gl.info.render; return { calls, triangles, bits: this.bits.length, ratio: this.ratio, level: this.level }; }
-  dispose() { this.scene.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; o.geometry.dispose(); for (const m of [o.material].flat()) { m.uniforms?.map?.value?.dispose(); m.dispose(); } if (o instanceof THREE.InstancedMesh) o.dispose(); }); this.lens.dispose(); this.env.dispose(); this.sun.shadow.map?.dispose(); this.gl.dispose(); }
+  dispose() { this.scene.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; o.geometry.dispose(); for (const m of [o.material].flat()) { m.uniforms?.map?.value?.dispose(); m.dispose(); } if (o instanceof THREE.InstancedMesh) o.dispose(); }); this.mask?.dispose(); this.lens.dispose(); this.env.dispose(); this.sun.shadow.map?.dispose(); this.gl.dispose(); }
 }
 /** Hide darkens as a giant tires. */
 const worn = (colour: string, whole: number) => `#${TINT.set(colour).lerp(BRUISE, (1 - whole) * .5).getHexString()}`, TINT = new THREE.Color(), BRUISE = new THREE.Color('#3a2734');
