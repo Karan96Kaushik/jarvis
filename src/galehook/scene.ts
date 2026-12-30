@@ -12,7 +12,7 @@ import * as model from './models';
 import type { Eye } from './reins';
 
 /** Values worth tuning. */
-const CFG = { fov: 60, wide: 16, back: 10.5, above: 3.4, slow: 21, slowCamera: 42, rope: 16, gulls: 36, streaks: 46 };
+const CFG = { fov: 60, wide: 16, back: 10.5, above: 3.4, berth: 6, slow: 21, slowCamera: 42, rope: 16, gulls: 36, streaks: 46 };
 const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), V4 = new THREE.Vector3(), Q1 = new THREE.Quaternion(), S1 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), FACE = new THREE.Vector3(0, 0, 1), M1 = new THREE.Matrix4();
 const rnd = (n: number) => (Math.random() - .5) * 2 * n, clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 const set = (o: THREE.Vector3, p: V) => o.set(p.x, p.y, p.z);
@@ -26,7 +26,7 @@ export class Scene implements Eye {
   private sun = new THREE.DirectionalLight('#fff', 3); private soft = new THREE.HemisphereLight('#fff', '#555', 1); private fog = new THREE.FogExp2('#fff', .004); private rock: THREE.MeshStandardMaterial; private paint: THREE.MeshStandardMaterial; private dome: THREE.Mesh; private cloud: THREE.Mesh; private look: Look = LOOKS.dusk;
   private puffs: Puffs; private glow: Puffs; private rings: Rings; private ropes: Batch; private kites: Batch; private gulls: Batch[]; private streaks: Batch; private flares: Batch; private puppets: Puppet[] = []; private dials: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = []; private loose: Loose[] = [];
   private man = new THREE.Group(); private limbs: { arms: THREE.Mesh[]; legs: THREE.Mesh[]; head: THREE.Mesh }; private scarf: { at: THREE.Vector3[]; mesh: THREE.Mesh<THREE.BufferGeometry> }; private shapes = new Map<string, THREE.BufferGeometry>(); private lanterns: THREE.Vector3[];
-  private yaw = 0; private pitch = 0; private roll = 0; private zoom = 0; private room = CFG.back; private trauma = 0; private slowed = 0; private rush = 0; private won = 0; private ratio: number; private level: number; private gaps = { sum: 0, n: 0, done: false }; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private flight: Flight; private seeing: boolean; private phone: boolean; private gust: THREE.Vector3[]; private fresh = true;
+  private yaw = 0; private pitch = 0; private roll = 0; private zoom = 0; private room = CFG.back; private trauma = 0; private slowed = 0; private rush = 0; private won = 0; private ratio: number; private level: number; private gaps = { sum: 0, n: 0, done: false, first: null as { mean: number; ratio: number; level: number } | null }; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private flight: Flight; private seeing: boolean; private phone: boolean; private gust: THREE.Vector3[]; private fresh = true;
   stale = true;
   /** Hides the rings, for menus. */
   hush = false;
@@ -136,8 +136,13 @@ export class Scene implements Eye {
     const { flight: f, camera } = this, k = this.fresh ? 1 : ease(7, real), gap = Math.atan2(Math.sin(f.yaw - this.yaw), Math.cos(f.yaw - this.yaw)); this.yaw += gap * k; const q = f.quarry; let look = -.06;
     const held = [...f.lines.values()].find((l) => l.to.kind === 'bolt'); if (held || q) { const at = held ? f.spot(held.to) : q!.heart, d = Math.hypot(at.x - f.p.x, at.z - f.p.z); look = Math.atan2(at.y - f.p.y - 2, Math.max(16, d)) * .72 - (held ? .1 : 0); } if (!q || f.vel.y < -16) look += clamp(f.vel.y * .004, -.16, .06); this.pitch += (clamp(look, -.6, .62) - this.pitch) * (this.fresh ? 1 : ease(3.2, real)); const fast = clamp((f.speed - 14) / 40, 0, 1); this.zoom += ((this.calm ? 0 : fast) - this.zoom) * (this.fresh ? 1 : ease(2.4, real)); const side = f.vel.x * -Math.cos(this.yaw) + f.vel.z * Math.sin(this.yaw); this.roll += ((this.calm ? 0 : clamp(side * -.0036, -.11, .11)) - this.roll) * ease(4, real);
     this.trauma = Math.max(0, this.trauma - real * 1.5); const shake = this.calm ? 0 : this.trauma ** 2, t = this.air.time.value, tall = innerWidth < innerHeight, back = (CFG.back + this.zoom * 2.4) * (tall ? 1.25 : 1), turn = this.won || f.over ? (this.won += real) * .16 : 0, yaw = this.yaw + turn, cp = Math.cos(this.pitch);
-    V1.set(Math.sin(yaw) * cp, Math.sin(this.pitch), Math.cos(yaw) * cp); set(V2, f.p); V2.y += CFG.above; this.room += (this.clear(V2, V1, back) - this.room) * (this.fresh ? 1 : ease(this.room > this.clear(V2, V1, back) ? 22 : 3, real)); camera.position.copy(V2).addScaledVector(V1, -this.room); camera.position.y = Math.max(3.4, camera.position.y); V3.copy(V2).addScaledVector(V1, 20); camera.up.set(0, 1, 0); camera.lookAt(V3); camera.rotateZ(this.roll + Math.sin(t * 29) * .03 * shake); camera.rotateX(Math.sin(t * 37) * .024 * shake); camera.rotateY(Math.sin(t * 33 + 1) * .024 * shake);
+    V1.set(Math.sin(yaw) * cp, Math.sin(this.pitch), Math.cos(yaw) * cp); set(V2, f.p); V2.y += CFG.above; this.room += (this.clear(V2, V1, back) - this.room) * (this.fresh ? 1 : ease(this.room > this.clear(V2, V1, back) ? 22 : 3, real)); camera.position.copy(V2).addScaledVector(V1, -this.room); this.shy(camera.position); camera.position.y = Math.max(3.4, camera.position.y); V3.copy(V2).addScaledVector(V1, 20); camera.up.set(0, 1, 0); camera.lookAt(V3); camera.rotateZ(this.roll + Math.sin(t * 29) * .03 * shake); camera.rotateX(Math.sin(t * 37) * .024 * shake); camera.rotateY(Math.sin(t * 33 + 1) * .024 * shake);
     const fov = (tall ? 74 : CFG.fov) + this.zoom * CFG.wide; if (Math.abs(fov - camera.fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); } camera.updateMatrixWorld(); this.fresh = false;
+  }
+  /** Keeps the camera off nearby walls, so rock never fills half the picture. */
+  private shy(at: THREE.Vector3) {
+    const off = (x: number, z: number, r: number, low: number, high: number) => { if (at.y < low) return; const dx = at.x - x, dz = at.z - z, d = Math.hypot(dx, dz) || 1, more = (r + CFG.berth - d) * clamp((high + 6 - at.y) / 4, 0, 1); if (more > 0) { at.x += dx / d * more; at.z += dz / d * more; } };
+    for (const s of this.flight.posts) off(s.x, s.z, s.r, -5, s.h); for (const b of this.flight.beasts) if (b.breed !== 'string' && b.up) off(b.p.x, b.p.z, b.spec.wide * .8, b.p.y - 3, b.p.y + b.spec.tower);
   }
   /** How far back the camera can sit before a stack or a tower gets between it and you. */
   private clear(from: THREE.Vector3, way: THREE.Vector3, most: number) {
@@ -191,10 +196,12 @@ export class Scene implements Eye {
     for (const p of this.puppets) if (dt && p.beast.state === 'aim' && Math.random() < .5) this.glow.add({ x: p.lamp.position.x + rnd(5), y: p.lamp.position.y + rnd(5), z: p.lamp.position.z + rnd(5), size: .7, grow: -.6, colour: '#ff9a5c', alpha: .8, life: .45 });
     if (dt && f.lines.size) for (const l of f.lines.values()) if (l.to.kind === 'bolt' && l.age > .2 && Math.random() < l.load) this.spray(l.to.bolt.at, 1, 8, [GOLD, '#ff9d3a'], .35, .5);
   }
-  /** Lowers sharpness, then effects, while the picture cannot keep up. */
+  /** Lowers sharpness, then effects, while the picture cannot keep up. Puts it all back if none of it helped, as when a battery saver holds the screen at 30. */
   private adapt(gap: number) {
     const { gaps } = this; if (gaps.done || !gap || gap > 90) return; gaps.sum += gap; if (++gaps.n < 100) return; const mean = gaps.sum / gaps.n; gaps.sum = gaps.n = 0;
-    if (mean < (this.seeing ? CFG.slowCamera : CFG.slow)) return; if (this.ratio > .95) this.ratio *= .84; else if (this.level > 0) this.level--; else if (this.ratio > .7) this.ratio *= .84; else { gaps.done = true; return; } this.resize();
+    if (mean < (this.seeing ? CFG.slowCamera : CFG.slow)) return; gaps.first ??= { mean, ratio: this.ratio, level: this.level };
+    if (this.ratio > .95) this.ratio *= .84; else if (this.level > 0) this.level--; else if (this.ratio > .7) this.ratio *= .84;
+    else { gaps.done = true; if (mean < gaps.first.mean * .9) return; this.ratio = gaps.first.ratio; this.level = gaps.first.level; } this.resize();
   }
   load() { const { calls, triangles } = this.gl.info.render; return { calls, triangles, ratio: this.ratio, level: this.level, phone: this.phone }; }
   dispose() { this.puppets.forEach((p) => this.drop(p)); this.scene.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; o.geometry.dispose(); for (const m of [o.material].flat()) { m.uniforms?.map?.value?.dispose?.(); m.dispose(); } if (o instanceof THREE.InstancedMesh) o.dispose(); }); this.shapes.forEach((g) => g.dispose()); this.lens.dispose(); this.sun.shadow.map?.dispose(); this.gl.dispose(); }

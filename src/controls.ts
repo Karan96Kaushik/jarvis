@@ -31,13 +31,13 @@ export const CONTROLS: Record<Game, { hands: Rows; mouse?: Rows; touch?: Rows; k
     hands: [['Pinch or grab', 'Throw a line'], ['Keep holding', 'Swing on it'], ['Open your hand', 'Let go and fly'], ['Hold a glowing bolt', 'Work it loose'], ['Open on gold', 'Pull it out']],
     mouse: [['Press and hold', 'Throw a line and swing'], ['Let go', 'Fly'], ['Right button', 'Throw a second line'], ['Hold a glowing bolt', 'Work it loose'], ['Let go on gold', 'Pull it out'], ['Point left or right', 'Lean that way']],
     touch: [['Press and hold', 'Throw a line and swing'], ['Lift your finger', 'Fly'], ['Second finger', 'Throw a second line'], ['Hold a glowing bolt', 'Work it loose'], ['Lift on gold', 'Pull it out']],
-    keys: [['P', 'Pause'], ['M', 'Sound on or off'], ['N', 'Music on or off'], ['I', 'Speed figures']],
+    keys: [['P', 'Pause'], ['R', 'Start again'], ['M', 'Sound on or off'], ['N', 'Music on or off'], ['I', 'Speed figures']],
   },
   heavyhand: {
     hands: [['Pinch', 'Grab an object'], ['Flick and open', 'Throw at the nape'], ['Pinch a boulder', 'Catch Beast pitch'], ['Make a fist', 'Hardened Punch'], ['Punch on the white ring', 'Counter a blow']],
     mouse: [['Press and hold', 'Grab an object'], ['Flick and let go', 'Throw at the nape'], ['Press on a boulder', 'Catch Beast pitch'], ['Click a close Titan', 'Hardened Punch'], ['Punch on the white ring', 'Counter a blow']],
     touch: [['Hold a finger', 'Grab an object'], ['Flick and let go', 'Throw at the nape'], ['Touch a boulder', 'Catch Beast pitch'], ['Tap a close Titan', 'Hardened Punch'], ['Punch on the white ring', 'Counter a blow']],
-    keys: [['P', 'Pause'], ['M', 'Sound on or off'], ['N', 'Music on or off'], ['V', 'AR or district, with a camera'], ['I', 'Speed figures']],
+    keys: [['P', 'Pause'], ['R', 'Start again'], ['M', 'Sound on or off'], ['N', 'Music on or off'], ['V', 'AR or district, with a camera'], ['I', 'Speed figures']],
   },
 };
 /** Work everywhere. */

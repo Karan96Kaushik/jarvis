@@ -14,7 +14,7 @@ export type Breed = 'stilt' | 'scuttle' | 'string' | 'toller';
 export type Spec = { name: string; high: number; wide: number; tower: number; legs: number; spread: number; pace: number; stages: number[]; aim: number; burn: number; idle: number; stride: number };
 export const BREEDS: Record<Breed, Spec> = {
   stilt: { name: 'Long Meg', high: 31, wide: 5.2, tower: 22, legs: 3, spread: 14, pace: 5, stages: [3], aim: 1.8, burn: .6, idle: 5.2, stride: 9 },
-  scuttle: { name: 'Harbour light', high: 21, wide: 7.5, tower: 13, legs: 6, spread: 15, pace: 7, stages: [3], aim: 1.5, burn: .65, idle: 3.6, stride: 8 },
+  scuttle: { name: 'Harbour light', high: 21, wide: 7.5, tower: 13, legs: 6, spread: 15, pace: 7, stages: [3], aim: 2, burn: .45, idle: 7, stride: 8 },
   string: { name: 'The String', high: 42, wide: 3.2, tower: 0, legs: 0, spread: 0, pace: 12, stages: [4], aim: 0, burn: 0, idle: 3.2, stride: 0 },
   toller: { name: 'Old Toller', high: 40, wide: 9, tower: 40, legs: 4, spread: 20, pace: 3.6, stages: [4, 3], aim: 1.4, burn: 1.1, idle: 3, stride: 12 },
 };
@@ -24,14 +24,14 @@ export const WALK = {
   sway: 6,         // and wander this far to either side of it
   buoys: 8, gap: 8.5,   // the String: how many buoys, and metres between them
   settle: 5,       // seconds a lighthouse takes to lie down
-  shutter: 6,      // seconds a harbour light leaves its shutters open after it shines
+  shutter: 6,      // seconds a harbour light leaves its shutters open after it shines. Has to be less than the time between its beams
   guard: 5,        // seconds a beast covers its other bolts after losing one
   toll: 1.7,       // seconds of warning before the bell is heard
   turn: .26,       // radians a second the lit beam can follow you
 };
 
 export type Leg = { turn: number; hip: V; knee: V; foot: V; from: V; to: V; t: number };
-export type Bolt = { stage: number; out: boolean; /** Work already done on it, 0 to 1. */ loose: number; open: boolean; at: V; /** Which way it faces. */ face: V };
+export type Bolt = { stage: number; out: boolean; /** Work already done on it, 0 to 1. */ loose: number; open: boolean; /** Somebody is hanging from it, so its shutter cannot close. */ jam: boolean; at: V; /** Which way it faces. */ face: V };
 /** walk: getting about. aim: a thin light looks for you. burn: the beam is hot. toll: drawing back the bell. bare: only the lamp is left. rest: asleep. */
 export type State = 'walk' | 'aim' | 'burn' | 'toll' | 'bare' | 'rest';
 export type Told = (type: 'aim' | 'burn' | 'draw' | 'toll' | 'step' | 'flare' | 'shut' | 'open', at: V, size: number) => void;
@@ -47,7 +47,7 @@ export class Beast {
   /** `gentle` above 1 gives longer warnings, for players using a camera. */
   constructor(id: number, breed: Breed, where: number, way: 1 | -1, gentle = 1) {
     this.id = id; this.breed = breed; this.gentle = gentle; const s = this.spec = BREEDS[breed]; this.track = where; this.way = way;
-    s.stages.forEach((n, stage) => { for (let i = 0; i < n; i++) this.bolts.push({ stage, out: false, loose: 0, open: stage === 0 && breed !== 'scuttle', at: v(), face: v(0, 0, 1) }); });
+    s.stages.forEach((n, stage) => { for (let i = 0; i < n; i++) this.bolts.push({ stage, out: false, loose: 0, open: stage === 0 && breed !== 'scuttle', jam: false, at: v(), face: v(0, 0, 1) }); });
     for (let i = 0; i < s.legs; i++) this.legs.push({ turn: (i + .5) / s.legs * Math.PI * 2, hip: v(), knee: v(), foot: v(), from: v(), to: v(), t: 1 });
     if (breed === 'string') for (let i = 0; i < WALK.buoys; i++) this.buoys.push(v());
     this.place(); for (const l of this.legs) { const h = this.home(l, 0); Object.assign(l.foot, h); Object.assign(l.from, h); Object.assign(l.to, h); } this.pose();
@@ -113,7 +113,8 @@ export class Beast {
   }
   private mood(dt: number, me: V, going: V, tell: Told, wait: boolean) {
     const { spec: s, lamp } = this, go = (state: State) => { this.state = state; this.t = 0; };
-    if (this.breed === 'scuttle' && this.shutters > 0 && this.up) { this.shutters -= dt; if (this.shutters <= 0) { for (const b of this.bolts) b.open = false; tell('shut', this.p, 1); } }
+    if (this.breed === 'scuttle' && this.shutters > 0 && this.up) { this.shutters -= dt; if (this.shutters <= 0) tell('shut', this.p, 1); }
+    if (this.up && (this.breed === 'scuttle' ? this.shutters <= 0 : this.guard > 0)) for (const b of this.bolts) if (!b.jam) b.open = false;
     if (this.guard > 0 && this.up && (this.guard -= dt) <= 0) { for (const b of this.bolts) if (!b.out && b.stage === this.stage) b.open = true; tell('open', this.p, 1); }
     if (this.state === 'bare' || this.state === 'rest') return;
     if (this.breed === 'string') { if (this.t > s.idle) { this.t = 0; tell('flare', this.buoys[WALK.buoys - 1], 1); } return; }
@@ -124,7 +125,7 @@ export class Beast {
     } else if (this.state === 'aim') {
       // Looks where you are going to be, then stops looking just before it shines: that is the moment to swerve.
       const long = s.aim * this.gentle, ahead = .45; if (this.t < long - .38) { const k = 1 - Math.exp(-dt * 7); this.aim.x += (me.x + going.x * ahead - this.aim.x) * k; this.aim.y += (me.y + going.y * ahead - this.aim.y) * k; this.aim.z += (me.z + going.z * ahead - this.aim.z) * k; }
-      if (this.t > long) { go('burn'); tell('burn', lamp, 1); if (this.breed === 'scuttle') { this.shutters = WALK.shutter * this.gentle; for (const b of this.bolts) b.open = true; tell('open', this.p, 1); } }
+      if (this.t > long) { go('burn'); tell('burn', lamp, 1); if (this.breed === 'scuttle') { this.shutters = WALK.shutter * this.gentle; for (const b of this.bolts) b.open = !b.out; tell('open', this.p, 1); } }
     } else if (this.state === 'burn') {
       const d = away(this.aim, lamp) || 1, most = WALK.turn * d * dt, gap = away(me, this.aim), k = gap > most ? most / gap : 1; this.aim.x += (me.x - this.aim.x) * k; this.aim.y += (me.y - this.aim.y) * k; this.aim.z += (me.z - this.aim.z) * k;
       if (this.t > s.burn) go('walk');
@@ -139,7 +140,7 @@ export class Beast {
   unbolt(b: Bolt): boolean {
     b.out = true; b.open = false; this.flinch = 1.5; if (this.state === 'aim' || this.state === 'toll') { this.state = 'walk'; this.t = 0; }
     // Everything else is covered for a while: get clear, turn round and come back for the next.
-    if (this.left) { if (!this.bolts.some((o) => !o.out && o.stage === this.stage)) this.stage++; if (this.breed === 'scuttle') this.shutters = Math.min(this.shutters, .01); else if (this.breed !== 'string') { this.guard = WALK.guard; for (const o of this.bolts) o.open = false; } return false; }
+    if (this.left) { if (!this.bolts.some((o) => !o.out && o.stage === this.stage)) this.stage++; if (this.breed === 'scuttle') this.shutters = Math.min(this.shutters, .01); else if (this.breed !== 'string') { this.guard = WALK.guard; for (const o of this.bolts) if (!o.jam) o.open = false; } return false; }
     this.state = 'bare'; this.t = 0; return true;
   }
   sleep() { this.fell = this.p.y; this.state = 'rest'; this.t = 0; this.sunk = 0; }

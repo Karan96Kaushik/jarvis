@@ -12,11 +12,14 @@ const aim = (from, at) => { const d = away(from, at) || 1; return { x: (at.x - f
 for (const p of stacks()) { const r = Math.hypot(p.x, p.z); assert.ok(r + p.r < WALK.lane - WALK.sway - 14 || r - p.r > WALK.lane + WALK.sway + 14, `stack at ${r}`); }
 assert.ok(stacks().length >= 32);
 
+/** Whether something is on the screen, side to side. A player cannot hook what they cannot see, so neither can the pilot. */
+const inView = (f, from, o) => { const a = Math.atan2(o.x - from.x, o.z - from.z) - f.yaw; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < .72; };
+let unseen = 0, watched = 0;
 /** Hooks what is ahead, swings, lets go on the way up; goes for a bolt when one is in reach. `sharp` is 0 to 1. */
 function fly(f, random, sharp, limit) {
   const seen = new Set(); let held = 0, wait = .3, until = 0, clock = 0, react = 0, i = 0;
   for (; i < limit * 60 && !f.over && !f.won; i++) {
-    f.step(1 / 60); clock += 1 / 60; held += 1 / 60; wait -= 1 / 60; for (const e of f.take()) seen.add(e.type);
+    f.step(1 / 60); clock += 1 / 60; held += 1 / 60; wait -= 1 / 60; for (const e of f.take()) seen.add(e.type); if (f.begun && f.quarry) { watched++; if (!inView(f, eye(f), f.quarry.heart)) unseen++; }
     for (const n of [f.p.x, f.p.y, f.p.z, f.vel.x, f.vel.y, f.vel.z, f.yaw]) assert.ok(Number.isFinite(n));
     assert.ok(f.p.y > 0 && Math.hypot(f.p.x, f.p.z) < 260 && f.speed < 95, `out of bounds at ${JSON.stringify(f.p)}, ${f.speed}`);
     const l = f.lines.get('a');
@@ -26,8 +29,8 @@ function fly(f, random, sharp, limit) {
       continue;
     }
     if (wait > 0) continue; const from = eye(f), wobble = (1 - sharp) * .1; let at = null; react = 0; until = .1 + (1 - sharp) * random() * 1.1;
-    for (const b of f.beasts) { if (b.state === 'bare' && away(b.lamp, f.p) < CFG.reach) at = b.lamp; else if (b.up) for (const o of b.bolts) if (o.open && !o.out && away(o.at, f.p) < CFG.close && (!at || away(o.at, f.p) < away(at, f.p))) at = o.at; }
-    if (!at) { const q = f.quarry, to = q ? Math.atan2(q.p.x - f.p.x, q.p.z - f.p.z) : f.yaw, off = to + (random() - .5) * 1.1; at = { x: from.x + Math.sin(off) * 50, y: from.y + 14, z: from.z + Math.cos(off) * 50 }; }
+    for (const b of f.beasts) { if (b.state === 'bare' && away(b.lamp, f.p) < CFG.reach && inView(f, from, b.lamp)) at = b.lamp; else if (b.up) for (const o of b.bolts) if (o.open && !o.out && away(o.at, f.p) < CFG.close && inView(f, from, o.at) && (!at || away(o.at, f.p) < away(at, f.p))) at = o.at; }
+    if (!at) { const off = f.yaw + (random() - .5) * 1.1; at = { x: from.x + Math.sin(off) * 50, y: from.y + 14, z: from.z + Math.cos(off) * 50 }; }
     const d = aim(from, at); d.x += (random() - .5) * wobble; d.y += (random() - .5) * wobble; f.hook('a', from, d); held = 0; if (!f.lines.size) wait = .2;
   }
   return { seen, time: clock };
@@ -44,6 +47,7 @@ for (const [n, hunt] of HUNTS.entries()) {
   if (!process.env.LOOSE) { assert.ok(tally.sharp >= 8, `${hunt.name}: ${report[hunt.name]}`); assert.ok(tally.plain >= 2, `${hunt.name}: ${report[hunt.name]}`); }
   const idle = new Flight(); idle.play(n); for (let i = 0; i < 600; i++) idle.step(1 / 30); assert.equal(idle.time, 0, 'nothing happens before the first line');
 }
+assert.ok(unseen / watched < .14, `beast out of view ${unseen / watched}`); console.log({ outOfView: `${Math.round(unseen / watched * 100)}%` });
 console.log(report, [...seen].sort().join(' '));
 if (process.env.LOOSE) process.exit(0);
 
@@ -57,7 +61,10 @@ const latch = () => { const f = new Flight(); f.play(0); const b = f.beasts[0], 
 
 // The bell throws you unless you are holding a line.
 for (const on of [true, false]) { const f = new Flight(); f.play(3); f.begun = true; const b = f.beasts[0]; Object.assign(f.p, { x: b.p.x + 25, y: b.p.y + 20, z: b.p.z }); if (on) f.lines.set('a', { id: 'a', to: { kind: 'post', post: f.posts[0], y: 40 }, len: 90, age: 0, load: 0, gold: 0 }); b.state = 'toll'; b.t = 9; f.step(1 / 60); const t = f.take().map((e) => e.type); assert.equal(t.includes('held'), on); assert.equal(f.hearts, CFG.hearts - (on ? 0 : 1)); }
-// Shutters keep a harbour light's bolts out of reach until it shines.
+// A kite always lets go of you in the end, however you came at it.
+for (let s = 1; s <= 20; s++) { const r = dice(s * 53), f = new Flight(); f.play(0); f.begun = true; f.beasts = []; const k = f.kites[s % f.kites.length], a = r() * 6.3, d = 15 + r() * 60; Object.assign(f.p, { x: k.x + Math.cos(a) * d, y: 20 + r() * 40, z: k.z + Math.sin(a) * d }); f.vel = { x: (r() - .5) * 80, y: (r() - .5) * 30, z: (r() - .5) * 80 }; f.lines.set('a', { id: 'a', to: { kind: 'kite', kite: k }, len: away(k, f.p), age: 0, load: 0, gold: 0 }); for (let i = 0; i < 360 && f.lines.size; i++) f.step(1 / 60); assert.equal(f.lines.size, 0, `kite ${s} let go`); }
+// Shutters keep a harbour light's bolts out of reach until it shines, close again before the next beam, and cannot close on a line.
+{ const f = new Flight(); f.play(1); const b = f.beasts[0], o = b.bolts[0]; let shuts = 0, jammed = 0; for (let i = 0; i < 60 * 40; i++) { o.jam = i > 60 * 20; b.step(1 / 60, f.p, f.vel, (t) => { if (t === 'shut') shuts++; }); if (o.jam && b.shutters <= 0 && o.open) { jammed++; assert.ok(!b.bolts[1].open); } } assert.ok(shuts >= 3, `shut ${shuts} times`); assert.ok(jammed > 0); }
 { const f = new Flight(); f.play(1); const b = f.beasts[0]; assert.ok(b.bolts.every((o) => !o.open)); b.state = 'aim'; b.t = 9; b.step(1 / 60, f.p, f.vel, () => {}); assert.ok(b.state === 'burn' && b.bolts.every((o) => o.open)); }
 // The clouds always give you back, and nobody is lost off the edge.
 { const f = new Flight(); f.play(null); f.begun = true; f.beasts = []; Object.assign(f.p, { x: 200, y: 20, z: 0 }); f.vel = { x: 60, y: -40, z: 0 }; for (let i = 0; i < 900; i++) { f.step(1 / 60); f.beasts = []; assert.ok(f.p.y >= 1.4 && Math.hypot(f.p.x, f.p.z) < 260); } assert.ok(Math.hypot(f.p.x, f.p.z) < 190); }

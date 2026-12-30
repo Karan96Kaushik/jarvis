@@ -4,7 +4,7 @@ import { Music } from './music';
 /** Attack on Titan sound effects: wind over the 50m Wall, Titan roars, transformation lightning, scalding steam and shattering armour. Synthesised locally with no downloads. */
 
 /** Values worth tuning. */
-const CFG = { loud: .8, trim: .62, rumble: .045, wind: .035, hits: 2.2, throats: .34, most: 40, far: 74 };
+const CFG = { loud: .8, trim: .5, rumble: .045, wind: .035, hits: 2.2, throats: .34, most: 40, far: 74 };
 const KEY = 'heavyhand.sound.v1';
 export function loadSound(): boolean { try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; } }
 export function saveSound(on: boolean) { try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* private window */ } }
@@ -79,7 +79,7 @@ export class Sound {
     const now = this.ctx.currentTime, key = e.type + (e.kind ?? ''); if (now - (this.last.get(key) ?? -1) < .05) return; this.last.set(key, now);
     const to = this.at(e.x, e.z), { size } = e;
     switch (e.type) {
-      case 'grab': this.hiss(to, { from: 500, to: 1300, long: .13, loud: .4, type: 'bandpass' }); this.tone(to, { from: 90, to: 130, long: .12, loud: .4 }); if (e.kind === 'abnormal') this.voice(to, 330, 430, .22, .35); if (e.kind === 'bell') this.ring(to, .2); break;
+      case 'grab': this.hiss(to, { from: 500, to: 1300, long: .13, loud: .8, type: 'bandpass' }); this.tone(to, { from: 90, to: 130, long: .12, loud: .8 }); if (e.kind === 'abnormal') this.voice(to, 330, 430, .22, .35); if (e.kind === 'bell') this.ring(to, .2); break;
       case 'catch': this.thud(to, .8, .85); this.hiss(to, { from: 1500, to: 500, long: .07, loud: .8, type: 'bandpass' }); break;
       case 'throw':
         if (e.kind === 'spear') { this.hiss(to, { from: 900, to: 3600, long: .42, loud: .75, type: 'bandpass', q: 1.6, attack: .02 }); this.tone(to, { from: 420, to: 160, long: .18, loud: .35, wave: 'sawtooth' }); }
@@ -95,13 +95,15 @@ export class Sound {
       case 'punch': this.thud(to, 1.1, .95); this.tone(to, { from: 980, to: 320, long: .08, loud: .35, wave: 'triangle' }); break;
       case 'counter': this.tone(to, { from: 1500, to: 420, long: .3, loud: .5, wave: 'triangle' }); this.tone(to, { from: 80, to: 26, long: .7, loud: 1 }); this.crumble(to, 6, 1500, .6); break;
       case 'fury': this.voice(to, 88, 150, 1.3, 1); this.tone(to, { from: 60, to: 30, long: .3, loud: 1 }); this.tone(to, { from: 60, to: 30, long: .5, loud: 1, wait: .32 }); this.steam(to, 1.2, .5, .1); break;
-      case 'sprint': this.voice(to, 150, 260, .7, .8); break;
-      case 'struck': this.thud(to, 1.7, 1); this.tone(to, { from: 170, to: 55, long: .5, loud: .4, wave: 'triangle' }); break;
+      case 'sprint': this.voice(to, 150, 260, .7, 1.5); break;
+      case 'struck': this.thud(to, 1.7, 1.5); this.tone(to, { from: 170, to: 55, long: .5, loud: .8, wave: 'triangle' }); break;
       case 'block': this.thud(to, 1, .85); this.crumble(to, 4, 1100, .5); break;
       case 'step': this.tone(to, { from: 62 / size, to: 27, long: .3, loud: .75 * size }); this.hiss(to, { from: 260, to: 60, long: .22, loud: .4 }); break;
       case 'splash': this.hiss(to, { from: 1300, to: 350, long: .5, loud: .34 * Math.min(1.6, size), type: 'bandpass', attack: .03 }); break;
-      case 'sling': this.voice(to, 125, 175, .35, .6); this.hiss(to, { from: 420, to: 1100, long: .5, loud: .45, type: 'bandpass', attack: .1 }); break;
-      case 'growl': this.voice(to, 78 / size, 115 / size, .85, .8); break;
+      case 'sling': this.voice(to, 125, 175, .4, 1.1); this.hiss(to, { from: 420, to: 1100, long: .5, loud: .45, type: 'bandpass', attack: .1 }); break;
+      case 'growl': this.voice(to, 78 / size, 115 / size, .95, 1.7); break;
+      // The ring has turned white: a bright double chime, so you can counter by ear.
+      case 'ready': this.tone(to, { from: 1320, long: .14, loud: .5, wave: 'triangle' }); this.tone(to, { from: 1760, long: .2, loud: .5, wave: 'triangle', wait: .07 }); break;
       // Golden Titan Shifter transformation lightning crack + rolling thunderclap!
       case 'bolt': this.hiss(to, { from: 6500, to: 420, long: .24, loud: 1, type: 'bandpass', q: .9 }); this.tone(to, { from: 120, to: 26, long: 1.4, loud: 1, wait: .04 }); this.hiss(to, { from: 500, to: 55, long: 1.5, loud: .85, wait: .08 }); this.steam(to, 1.1, .5, .16); break;
       // Eren's Attack Titan transformation: golden lightning strike + primal Attack Titan roar + steam!

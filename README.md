@@ -1,4 +1,4 @@
-# JARVIS, Rustbloom, Palmstead, Wrecklight, Galehook and Heavyhand
+# JARVIS, Rustbloom, Palmstead, Wrecklight, Galehook and Attack on Titan
 
 Six things to do with your hands in front of a webcam, chosen from the main menu:
 
@@ -7,7 +7,7 @@ Six things to do with your hands in front of a webcam, chosen from the main menu
 - **Palmstead**: build a city on a floating island, then break it. No score and no rules. Uses hands only.
 - **Wrecklight**: drive a car or a spaceship along a road through space and smash whatever is in the way. Uses hands only.
 - **Galehook**: swing through the sky on two hooklines, after lighthouses that have got up and walked away. Uses hands only.
-- **Heavyhand**: see through the eyes of a stone hill giant and throw a harbour village at the sea giants wading ashore. Uses hands only.
+- **Attack on Titan** (`src/heavyhand/`): see through the eyes of the Attack Titan and throw a walled district at the Titans coming through the gate. Uses hands only.
 
 ```bash
 npm install
@@ -25,8 +25,9 @@ a key. Calibrate gaze again after switching, because the screen area changes.
 Press `H`, or the `?` button, in any of them for its controls. Starting the camera can be cancelled. If the camera stops, or
 JARVIS or Rustbloom sees no hands for five seconds, a message says so.
 
-In Palmstead, Wrecklight, Galehook and Heavyhand the help panel also sets **picture quality**: Auto adjusts itself, Best keeps everything on, and
-Fast leaves out the costly effects. The choice is saved in the browser.
+In Palmstead, Wrecklight, Galehook and Attack on Titan the help panel also sets **picture quality**: Auto adjusts itself, Best keeps everything on, and
+Fast leaves out the costly effects. The choice is saved in the browser. If lowering the picture does not make Galehook or Attack on Titan
+any faster, as when a laptop's battery saver holds the screen at 30 frames a second, Auto puts it back.
 
 ## JARVIS controls
 
@@ -126,7 +127,7 @@ cloud. Swing after them, pull the bolts out of each one, then dive at its lamp t
 | Lean | Move your hands left or right | Point left or right | Slide the finger |
 
 Lines catch whatever is nearest to where you point, so aim need not be exact. Bolts have to be close; rock stacks and kites can be far away.
-Let go while swinging up for extra speed. The faster you fly, the sooner a bolt works loose. Let go too early and it stays in, a little
+A line thrown at nothing keeps looking for a third of a second while you hold on. Let go while swinging up for extra speed. The faster you fly, the sooner a bolt works loose. Let go too early and it stays in, a little
 looser; hold on past gold and the beast throws you off. Losing a bolt makes a beast cover the others for a while.
 
 You have four lives. Light beams, flares, the bell and being thrown each cost one. Clouds never hurt: they bounce you back up, but cost you half your **Wind**,
@@ -136,16 +137,16 @@ a beast you cannot see, and turns red when it is about to shine.
 | Hunt | What is different |
 | --- | --- |
 | Long Meg | Three bolts and one slow beam |
-| The Harbour Pair | Bolts are shuttered until the beast shines |
+| The Harbour Pair | Bolts are shuttered until the beast shines, but cannot shut on one you are holding |
 | The Long String | Flying buoys that tow you and drop flares |
 | Old Toller | Two rounds of bolts, and a bell: be holding a line when it tolls |
 
-Each hunt opens the next and gives one to three lights for your time. The all-night watch is always open and does not end. `P` pauses, `M` and `N` turn sound
+Each hunt opens the next and gives one to three lights for your time. The all-night watch is always open and does not end. `P` pauses, `R` starts again, `M` and `N` turn sound
 and music on or off, and `I` shows speed figures. With a camera, warnings and the gold ring last about a third longer.
 
-## Heavyhand controls
+## Attack on Titan controls
 
-An original game: its giants, setting and rules were made for this app.
+You stand as the Attack Titan behind the canal and throw whatever is in reach at the Titans coming through the gate.
 
 | Do this | With hands | With a mouse or finger |
 | --- | --- | --- |
@@ -153,32 +154,38 @@ An original game: its giants, setting and rules were made for this app.
 | Throw | Flick and open your hand | Flick and let go |
 | Set it down | Open your hand while still | Let go while still |
 | Catch a rock thrown at you | Pinch it in its yellow ring | Press on it |
-| Punch a giant up close | Make a fist | Click or tap it |
+| Punch a Titan up close | Make a fist | Click or tap it |
 
-Nobody comes until you first pick something up. Heads take double damage, legs trip, and a heavy hit on an arm knocks it off.
-The arm lands within reach, and hits hard when thrown back. Wounds glow and shell drops off as a giant tires. From the third wave
-come reefbacks, whose coral plate takes three points of body blows before it breaks, so aim for the head or legs. Barrels explode, bells stun, and small giants can be picked up and thrown. Whatever you are holding blocks one blow. Five
-blows and you are down; each wave cleared gives one back. An elder comes every fourth wave. `P` pauses, `M` turns sound on or off, and `I`
-shows speed figures. All sounds are made in code, and come from the side and distance of whatever made them.
-The music is made up as you play and follows the fight. `N`, or the help panel, turns it off on its own.
+Nobody comes until you first pick something up. A pale ring marks what your free hand would grab. While you hold something, a gold ring marks
+every nape: it takes double damage. A grey ring means that Titan is still beyond the canal, where a throw hurts half as much, so let it come closer.
+Each Titan has a health bar, with a mark for each plate of armour left.
 
-**Counter:** a ring closes on a giant winding up. Punch when it turns white for double damage and a longer stagger. **Fury:** hits fill
-the meter, faster in a chain, and a full meter doubles all damage for eight seconds. From the second wave some giants sprint; any hit
-breaks their stride. The timings are at the top of `fight.ts`. The drawn look (outlines, speed lines, two-tone impact frames) is in
-`src/wrecklight/lens.ts`, switched on by `scene.ts`. Speed lines and impact frames stay off when the device asks for reduced motion.
+Legs trip, and a heavy hit on an arm knocks it off. The arm lands within reach, and hits hard when thrown back. Titans left alone heal, and
+their arms grow back. Barrels explode, bells stun, Thunder Spears break all armour at once, and small Titans can be picked up and thrown.
+Whatever you are holding blocks one blow. Five blows and you are down; each wave cleared gives one back. The next wave sets out while the
+last Titan is still up. `P` pauses, `R` starts again, `M` turns sound on or off, and `I` shows speed figures. All sounds are made in code, and
+come from the side and distance of whatever made them. The music is made up as you play and follows the fight. `N`, or the help panel, turns
+it off on its own.
 
-There are four levels, each opened by winning the one before, and an endless fight that is always open:
+**Counter:** a ring closes on a Titan winding up. Punch when it turns white, and a double chime sounds, for double damage and a longer
+stagger. With a camera, wind-ups last about a third longer. **Fury:** hits fill the meter, faster in a chain, and a full meter doubles all
+damage for seven seconds. Some Titans sprint; any hit breaks their stride. The timings are at the top of `fight.ts`. The drawn look
+(outlines, speed lines, two-tone impact frames) is in `src/wrecklight/lens.ts`, switched on by `scene.ts`. Speed lines and impact frames stay
+off when the device asks for reduced motion.
 
-| Level | Place | To win |
-| --- | --- | --- |
-| Low Water | The harbour at dawn | Fell everyone who comes ashore |
-| The Salt Road | White salt flats | Break four coral plates |
-| Cinder Strand | A black beach at dusk | Hold out for ninety seconds |
-| The White Bay | A bay in the snow | Bring down Old Fathom, who grows a new plate and calls for help at each third of its strength |
+There are five battles, each opened by winning the one before, and an endless defence that is always open:
 
-Levels won are saved in the browser. In AR the places are hidden, because the fight is in your room.
+| Battle | To win |
+| --- | --- |
+| Battle of Trost | Fell everyone who comes through the gate |
+| Forest of Giant Trees | Defeat the Female Titan |
+| Clash on Wall Rose | Break or fell six Armored Titans |
+| Return to Shiganshina | Hold out for ninety seconds |
+| The Colossal Descent | Bring down the Colossal Titan, who changes at each third of its strength |
 
-With a camera the fight starts in **AR**: the harbour goes, and the giants walk about in your own room, lit to match it and casting
+Battles won are saved in the browser. In AR the places are hidden, because the fight is in your room.
+
+With a camera the fight starts in **AR**: the district goes, and the Titans walk about in your own room, lit to match it and casting
 shadows on the floor. The AR button, or `V`, switches between the two. This is AR on a laptop screen, using its webcam. The floor is
 assumed to be level and in front of you, not measured, and furniture does not hide the giants. Headsets are not supported.
 
@@ -217,12 +224,12 @@ game plays on without it. The depth people stand at and how much they hide are `
 | `src/galehook/reins.ts` | Turns hands, mouse and touch into lines |
 | `src/galehook/scene.ts`, `models.ts`, `air.ts` | Galehook's 3D view and camera, the shapes in it, and its skies and clouds |
 | `src/galehook/sound.ts` | Galehook's sounds and music |
-| `src/heavyhand/fight.ts` | Heavyhand's things, giants, throws and waves, with no screen code. `npm run check` tests it |
+| `src/heavyhand/fight.ts` | Attack on Titan's things, giants, throws and waves, with no screen code. `npm run check` tests it |
 | `src/heavyhand/levels.ts` | The levels: place, waves, goal and words. `npm run check` plays them all |
 | `src/heavyhand/grip.ts` | Turns hands, mouse and touch into grabbing, throwing and punching. Tuning values are at the top |
-| `src/heavyhand/sound.ts`, `music.ts` | Heavyhand's sounds and music. Tuning values are at the top |
-| `src/heavyhand/scene.ts`, `models.ts` | Heavyhand's 3D view, and the shapes in it |
-| `src/tracking/people.ts` | The mask of people in the camera picture, used by Heavyhand's AR |
+| `src/heavyhand/sound.ts`, `music.ts` | Attack on Titan's sounds and music. Tuning values are at the top |
+| `src/heavyhand/scene.ts`, `models.ts` | Attack on Titan's 3D view, and the shapes in it |
+| `src/tracking/people.ts` | The mask of people in the camera picture, used by Attack on Titan's AR |
 | `src/quality.ts`, `gpu.ts` | The picture quality setting; graphics time per picture, shown by `D` and `I` where the browser allows |
 | `src/controls.ts`, `src/components/Help.tsx` | The controls listed in the help panel and on the menu |
 | `src/components/Safety.tsx` | Loading, camera trouble and crash messages |

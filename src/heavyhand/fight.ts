@@ -16,8 +16,11 @@ export const CFG = {
   regenDelay: 5.5,       // seconds untouched before a wounded Titan begins regenerating in steam
   counter: .5,           // the last part of a wind-up, in seconds, when a punch counters it
   chain: 4.5,            // seconds between hits before a chain ends
-  fury: 8, furyGain: .055,   // how long Fury lasts, and how much of it each point of damage earns
+  fury: 7, furyGain: .045,   // how long Fury lasts, and how much of it each point of damage earns
   sprint: 1.8,           // how much faster a sprinting giant runs
+  far: -49,              // past the near bank of the canal a throw has lost its force: it hurts half as much, with no nape bonus
+  charge: 3.2,           // how much faster giants cover the ground out there, so the fight is always close
+  calm: 1.6,             // seconds between waves
   armRegen: 8.5,         // seconds before a severed Titan arm regrows in steam
 };
 export type P3 = { x: number; y: number; z: number };
@@ -49,7 +52,7 @@ export const BREEDS: Record<Breed, { h: number; hp: number; pace: number; worth:
   beast: { h: 16.5, hp: 4, pace: 6.6, worth: 2 },
   aberrant: { h: 23, hp: 16, pace: 4.5, worth: 5 },
   armored: { h: 15.5, hp: 5, pace: 5.4, worth: 3 },
-  colossal: { h: 38, hp: 33, pace: 4.5, worth: 12 },
+  colossal: { h: 38, hp: 42, pace: 4.5, worth: 12 },
 };
 /** Body-blow protection: Female Titan hardened guard (2), Armored Titan ivory plates (3), Colossal Titan steam guard (4). */
 export const FEMALE_GUARD = 2, PLATE = 3, BOSS_PLATE = 4;
@@ -63,7 +66,7 @@ export type Giant = {
   state: 'walk' | 'reel' | 'trip' | 'windup' | 'swing' | 'rest' | 'sling' | 'fall'; t: number;
 };
 export type Happening = P3 & {
-  type: 'grab' | 'catch' | 'throw' | 'break' | 'land' | 'hit' | 'arm' | 'fell' | 'blast' | 'punch' | 'struck' | 'block' | 'step' | 'splash' | 'sling' | 'growl' | 'wave' | 'down' | 'crack' | 'roar' | 'bolt' | 'regen' | 'transform' | 'won' | 'counter' | 'fury' | 'sprint';
+  type: 'grab' | 'catch' | 'far' | 'throw' | 'break' | 'land' | 'hit' | 'arm' | 'fell' | 'blast' | 'punch' | 'struck' | 'block' | 'step' | 'splash' | 'sling' | 'growl' | 'wave' | 'down' | 'crack' | 'roar' | 'bolt' | 'regen' | 'transform' | 'won' | 'counter' | 'fury' | 'sprint' | 'ready';
   kind?: Kind; size: number; zone?: Zone; giant?: number;
 };
 export type Zone = 'nape' | 'body' | 'legs';
@@ -74,6 +77,8 @@ export const floor = (z: number) => (z > CFG.shore || z < CFG.canalEnd ? 0 : -1.
 export const SEA = -.72;
 
 export class Fight {
+  /** Longer wind-ups and an easier counter, because hands on a camera arrive a little late. */
+  gentle = 1;
   things: Thing[] = []; giants: Giant[] = []; hearts = CFG.hearts; felled = 0; best = 0; wave = 0; over = false;
   /** Nobody breaches the gate until you first grab something, so there is time to practise. */
   begun = false;
@@ -96,6 +101,8 @@ export class Fight {
   private hasCanal() { const p = this.level?.place; return !p || p === 'trost' || p === 'shiganshina' || p === 'colossal'; }
   private hasSpears() { const p = this.level?.place; return !p || p === 'plains' || p === 'shiganshina' || p === 'colossal'; }
   private quiet() { return !this.queue.length && !this.giants.some((g) => g.state !== 'fall') && !this.things.some((t) => t.kind === 'abnormal' && t.state === 'walk'); }
+  /** Nearly over: the next wave can set out while the last ordinary giant is still up, so the street is never empty for long. */
+  private thin() { const up = this.giants.filter((g) => g.state !== 'fall'); return !this.queue.length && up.length < 2 && !up.some((g) => g.breed === 'colossal' || g.breed === 'aberrant') && this.level?.goal.kind !== 'boss'; }
   private judge(dt: number) {
     const { level } = this; if (!level) return; if (level.goal.kind === 'hold') this.clock += dt;
     const { done, of } = this.progress; if (done < of || ((level.goal.kind === 'fell' || level.goal.kind === 'boss') && !this.quiet())) return;
@@ -167,7 +174,7 @@ export class Fight {
         if (g.state === 'fall') continue;
         const base = floor(g.z), away = Math.hypot(g.x - eye.x, g.z - eye.z), flat = Math.hypot(dir.x, dir.z) || .01, high = clamp(eye.y + dir.y / flat * away, base + g.h * .2, base + g.h * .92), at = { x: g.x, y: high, z: g.z };
         const { d, angle } = this.off(dir, at), miss = angle - g.h * .16 / d;
-        if (miss < least) { least = miss; aim = at; drift = g.state === 'walk' ? BREEDS[g.breed].pace * (g.run ? CFG.sprint : 1) : 0; }
+        if (miss < least) { least = miss; aim = at; drift = g.state === 'walk' ? BREEDS[g.breed].pace * (g.run ? CFG.sprint : g.z < CFG.far ? CFG.charge : 1) : 0; }
       }
       for (const o of this.things) if (o !== t && (o.state === 'walk' || o.state === 'foe')) { const { angle } = this.off(dir, o), miss = angle + .05; if (miss < least) { least = miss; aim = { ...o }; drift = o.state === 'walk' ? 8 : 0; } }
     }
@@ -189,11 +196,16 @@ export class Fight {
   /** The giant a fist would land on. */
   private reach(dir: P3): Giant | null {
     let near: Giant | null = null, least = .1;
-    for (const g of this.giants) { if (g.state === 'fall' || g.z < CFG.front - 13) continue; const { d, angle } = this.off(dir, { x: g.x, y: floor(g.z) + g.h * .62, z: g.z }), miss = angle - g.h * .3 / d; if (miss < least) { least = miss; near = g; } }
+    for (const g of this.giants) { if (g.state === 'fall' || g.z < this.halt(g) - 13) continue; const { d, angle } = this.off(dir, { x: g.x, y: floor(g.z) + g.h * .62, z: g.z }), miss = angle - g.h * .3 / d; if (miss < least) { least = miss; near = g; } }
     return near;
   }
   /** In the moment before its blow lands, when a punch counters it. */
-  exposed(g: Giant) { return g.state === 'windup' && g.t > CFG.windup - CFG.counter; }
+  /** Where a giant stands to hit you. The tallest keep back, so you can see the whole of them. */
+  private halt(g: Giant) { return CFG.front - (g.h - 14) * .78; }
+  /** Too far off to hurt properly. One that has stopped to throw at you is always worth hitting. */
+  distant(g: Giant) { return g.z < CFG.far && g.state !== 'sling'; }
+  exposed(g: Giant) { return g.state === 'windup' && g.t > this.windup - CFG.counter * this.gentle; }
+  get windup() { return CFG.windup * this.gentle; }
   /** Whether a fist thrown this way would counter, so a prop in the way does not steal the moment. */
   canCounter(dir: P3) { const g = this.reach(dir); return !!g && !this.over && this.punched <= 0 && this.exposed(g); }
   private charge(v: number) {
@@ -230,17 +242,17 @@ export class Fight {
     }
   }
   private waves(dt: number) {
-    if (this.quiet()) {
+    if (this.quiet() || (this.wave > 0 && this.thin())) {
       const { level } = this, last = level && (level.goal.kind === 'fell' || level.goal.kind === 'boss') && this.wave >= level.waves.length; if (last) return;
       if ((this.calm -= dt) > 0) return;
-      const n = ++this.wave, add = (breed: Breed | 'abnormal', count: number, wait: number) => { for (let i = 0; i < count; i++) this.queue.push({ breed, wait }); }; this.calm = 3.5;
+      const n = ++this.wave, add = (breed: Breed | 'abnormal', count: number, wait: number) => { for (let i = 0; i < count; i++) this.queue.push({ breed, wait }); }; this.calm = CFG.calm;
       if (n > 1) {
         this.hearts = Math.min(CFG.hearts, this.hearts + 1);
         const place = this.level?.place ?? 'trost';
         this.grow(place === 'forest' ? 'tree' : place === 'plains' ? 'spear' : 'house');
         this.grow(place === 'forest' ? 'boulder' : place === 'plains' ? 'boulder' : 'house');
       }
-      if (level) { for (const [breed, count] of level.waves[(n - 1) % level.waves.length]) add(breed, count, breed === 'abnormal' ? 1.4 : level.goal.kind === 'hold' ? 2.6 : 3.6); if (level.goal.kind === 'hold') this.calm = 1.5; }
+      if (level) { for (const [breed, count] of level.waves[(n - 1) % level.waves.length]) add(breed, count, breed === 'abnormal' ? 1.3 : level.goal.kind === 'hold' ? 2.3 : 2.7); }
       else {
         if (n % 4 === 0) add('aberrant', Math.floor(n / 8) + 1, 2);
         add('pure', 1 + Math.ceil(n * .7), Math.max(1.8, 5 - n * .35));
@@ -269,7 +281,7 @@ export class Fight {
 
   private walk(g: Giant, dt: number) {
     g.t += dt; g.age += dt; g.flash = Math.max(0, g.flash - dt * 4); g.z += g.push * dt; g.push *= Math.exp(-dt * 4);
-    const go = (state: Giant['state']) => { g.state = state; g.t = 0; if (state === 'windup') this.tell('growl', { x: g.x, y: g.h, z: g.z }, g.h / 14); }, stop = CFG.front - (g.h - 14) * .45, { pace, hp: maxHp } = BREEDS[g.breed];
+    const go = (state: Giant['state']) => { g.state = state; g.t = 0; if (state === 'windup') this.tell('growl', { x: g.x, y: g.h, z: g.z }, g.h / 14); }, stop = this.halt(g), { pace, hp: maxHp } = BREEDS[g.breed];
 
     // Canonical Titan regeneration: if wounded and left untouched, steam billows as wounds and severed limbs regenerate!
     if (g.state !== 'fall' && !this.over && !this.won) {
@@ -288,14 +300,15 @@ export class Fight {
     if (g.state === 'walk') {
       // From the second wave on, every third ordinary giant breaks into a sprint once it is past the canal.
       if (g.breed === 'pure' && g.run === undefined && g.id % 3 === 0 && this.wave > 1 && g.z > CFG.shore) { g.run = true; this.tell('sprint', { x: g.x, y: g.h, z: g.z }, g.h / 14, { giant: g.id }); }
-      const before = Math.floor(g.stride / Math.PI), quick = pace * (g.run ? CFG.sprint : g.z < CFG.shore ? 1.55 : 1); g.stride += dt * quick / g.h * 5.2; g.z += quick * dt; g.x += clamp(g.to - g.x, -1, 1) * dt * quick * .42;
+      const before = Math.floor(g.stride / Math.PI), quick = pace * (g.run ? CFG.sprint : g.z < CFG.far ? CFG.charge : g.z < CFG.shore ? 1.55 : 1); g.stride += dt * quick / g.h * 5.2; g.z += quick * dt; g.x += clamp(g.to - g.x, -1, 1) * dt * quick * .42;
       if (Math.floor(g.stride / Math.PI) !== before) {
         const wet = g.z < CFG.shore - 2 && g.z > CFG.canalEnd + 2 && this.hasCanal();
         this.tell(wet ? 'splash' : 'step', { x: g.x, y: wet ? SEA : floor(g.z), z: g.z + 1 }, g.h / 14);
       }
       if (g.breed === 'beast' && g.z > -62 && (g.left || g.right)) go('sling'); else if (g.breed === 'colossal' && g.part! > 1 && g.z > -56 && (g.left || g.right)) go('sling'); else if (g.z > stop) go('windup');
     } else if (g.state === 'reel' ? g.t > .75 : g.state === 'trip' ? g.t > 2.1 : g.state === 'rest' ? g.t > CFG.rest : false) go(g.z > stop - 1 ? 'windup' : 'walk');
-    else if (g.state === 'windup' && g.t > CFG.windup) { go('swing'); this.strike(g); }
+    else if (g.state === 'windup' && this.exposed(g) && g.t - dt <= this.windup - CFG.counter * this.gentle) this.tell('ready', { x: g.x, y: g.h * .66, z: g.z }, 1, { giant: g.id });   // now is the moment
+    else if (g.state === 'windup' && g.t > this.windup) { go('swing'); this.strike(g); }
     else if (g.state === 'swing' && g.t > .5) go('rest');
     else if (g.state === 'sling') {
       if (g.breed === 'colossal' && ((!g.left && !g.right) || g.part === 1)) go('walk');
@@ -331,7 +344,8 @@ export class Fight {
     // One blow never carries the boss past the end of a stage, however hard it is.
     if (g.breed === 'colossal' && g.part! > 1) hurt = Math.min(hurt, Math.max(0, g.hp - BREEDS.colossal.hp / 3 * (g.part! - 1)));
     g.hp -= hurt; g.flash = 1; this.tell('hit', at, hurt, { zone, giant: g.id });
-    if (g.hp <= 0) { g.state = 'fall'; g.t = 0; g.push = -9; this.felled += BREEDS[g.breed].worth; this.best = Math.max(this.best, this.felled); this.tell('fell', { x: g.x, y: floor(g.z) + g.h * .5, z: g.z }, g.h / 14, { giant: g.id }); return; }
+    if (g.hp <= 0) { if (g.breed === 'armored' && g.plate > 0) this.plates++;   // felled through the nape: its armour counts all the same
+      g.state = 'fall'; g.t = 0; g.push = -9; this.felled += BREEDS[g.breed].worth; this.best = Math.max(this.best, this.felled); this.tell('fell', { x: g.x, y: floor(g.z) + g.h * .5, z: g.z }, g.h / 14, { giant: g.id }); return; }
     if (g.breed === 'colossal' && g.part! > Math.ceil(g.hp / BREEDS.colossal.hp * 3)) {
       // Each third lost, the Colossal Titan unleashes a scalding steam blast and calls reinforcements through the breach.
       g.part = Math.ceil(g.hp / BREEDS.colossal.hp * 3); g.plate = BOSS_PLATE; g.state = 'reel'; g.t = -1.2; g.push = -16;
@@ -377,8 +391,9 @@ export class Fight {
       const until = t.vz < -4 && ahead > 0 ? Math.min(.2, ahead / -t.vz) : 0, f = (t.y + t.vy * until - base) / g.h; if (f < -.05 || f > 1.05 + r / g.h) continue;
       const zone: Zone = f > .78 ? 'nape' : f > .4 ? 'body' : 'legs', wide = g.h * (zone === 'nape' ? .13 : zone === 'body' ? .27 : .17); if (Math.abs(side) > wide + r || Math.abs(ahead) > g.h * .16 + r) continue;
       t.hit.push(g.id); const force = Math.hypot(t.vx, t.vy, t.vz); if (force < 9) continue;
-      if (zone === 'body' && Math.abs(side) > g.h * .17 && hurt > 1) { const arm = side < 0 ? 'left' : 'right'; if (g[arm]) { g[arm] = false; this.tell('arm', { x: g.x + Math.sign(side) * g.h * .25, y: base + g.h * .6, z: g.z }, g.h / 14, { giant: g.id }); this.tear(g, Math.sign(side)); } }
-      this.wound(g, hurt * (zone === 'nape' ? 2 : 1), { x: t.x, y: t.y, z: t.z }, zone, stun, !!pierce);
+      const far = this.distant(g);
+      if (!far && zone === 'body' && Math.abs(side) > g.h * .17 && hurt > 1) { const arm = side < 0 ? 'left' : 'right'; if (g[arm]) { g[arm] = false; this.tell('arm', { x: g.x + Math.sign(side) * g.h * .25, y: base + g.h * .6, z: g.z }, g.h / 14, { giant: g.id }); this.tear(g, Math.sign(side)); } }
+      if (far) this.tell('far', t, 1, { giant: g.id }); this.wound(g, far ? hurt * .5 : hurt * (zone === 'nape' ? 2 : 1), { x: t.x, y: t.y, z: t.z }, far ? 'body' : zone, far ? 0 : stun, !!pierce);
       if (!tough || t.bounced) { this.smash(t); return; }
       t.bounced++; t.vx = t.vx * -.15 + (this.random() - .5) * 14; t.vz *= -.22; t.vy = 7;
     }

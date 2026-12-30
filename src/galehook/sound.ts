@@ -3,7 +3,7 @@ import type { Flight, Happening } from './flight';
 /** Galehook's sounds and music, all made in code: wind that follows your speed, singing lines, brass, bells, and a sea shanty that picks up when a beast is near. */
 
 /** Values worth tuning. */
-const CFG = { loud: .75, music: .34, beat: .2, most: 44 };
+const CFG = { loud: .75, trim: .85 /* room at the top, so a pile of loud things never crackles */, music: .34, beat: .2, most: 44 };
 const KEY = 'galehook.sound.v1', TUNE = 'galehook.music.v1';
 const flag = (key: string) => { try { return localStorage.getItem(key) !== 'off'; } catch { return true; } }, keep = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? 'on' : 'off'); } catch { /* private window */ } };
 export const loadSound = () => flag(KEY), saveSound = (on: boolean) => keep(KEY, on), loadMusic = () => flag(TUNE), saveMusic = (on: boolean) => keep(TUNE, on);
@@ -17,7 +17,7 @@ export class Sound {
   private ctx: AudioContext; private out: GainNode; private tune: GainNode; private hall: GainNode; private noise: AudioBuffer; private wind: { gain: GainNode; tone: BiquadFilterNode }; private hum: { gain: GainNode; osc: OscillatorNode }; private hot: { gain: GainNode };
   private on: boolean; private playing = 0; private next = 0; private count = 0; private heat = 0; private melody: (number | null)[] = []; private last = new Map<string, number>();
   constructor(ctx: AudioContext, on: boolean, music: boolean) {
-    this.ctx = ctx; this.on = on; this.out = ctx.createGain(); this.out.gain.value = on ? CFG.loud : 0; const press = ctx.createDynamicsCompressor(); press.threshold.value = -15; press.ratio.value = 7; this.out.connect(press).connect(ctx.destination);
+    this.ctx = ctx; this.on = on; this.out = ctx.createGain(); this.out.gain.value = on ? CFG.loud : 0; const press = ctx.createDynamicsCompressor(); press.threshold.value = -15; press.ratio.value = 7; const trim = ctx.createGain(); trim.gain.value = CFG.trim; this.out.connect(press).connect(trim).connect(ctx.destination);
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.hall = ctx.createGain(); this.hall.gain.value = .4; const a = ctx.createDelay(1), back = ctx.createGain(), dull = ctx.createBiquadFilter(); a.delayTime.value = CFG.beat * 1.5; back.gain.value = .38; dull.frequency.value = 2100; this.hall.connect(dull).connect(a).connect(this.out); a.connect(back).connect(dull);
     this.tune = ctx.createGain(); this.tune.gain.value = music ? CFG.music : 0; this.tune.connect(this.out);
@@ -61,19 +61,19 @@ export class Sound {
     const dx = e.x - f.p.x, dz = e.z - f.p.z, away = Math.hypot(dx, e.y - f.p.y, dz), g = this.ctx.createGain(), pan = this.ctx.createStereoPanner(); g.gain.value = 1 / (1 + (away / 70) ** 2); pan.pan.value = Math.max(-.8, Math.min(.8, (-dx * Math.cos(f.yaw) + dz * Math.sin(f.yaw)) / Math.max(20, away))); g.connect(pan).connect(this.out); setTimeout(() => pan.disconnect(), 6000);
     switch (e.type) {
       case 'hook': this.hiss(this.out, 1800, 5200, .1, .22); this.tone(this.out, { from: vary(420), to: 1250, long: .09, loud: .14, wave: 'triangle' }); this.tone(g, { from: vary(1900), to: 1300, long: .13, loud: .4, wave: 'triangle', wait: .08 }); this.tone(this.out, { from: vary(196), to: 147, long: .3, loud: .16, wave: 'triangle', wait: .09 }, true); break;
-      case 'miss': this.hiss(this.out, 2600, 900, .16, .12); break;
-      case 'fling': this.hiss(this.out, 500, 2100, .4, .3 + e.size * .2, 0, .8, .09); break; case 'let': this.hiss(this.out, 1500, 600, .12, .1); break;
-      case 'gold': this.bell(this.out, 1175, .5); break; case 'loose': this.tone(this.out, { from: 300, to: 150, long: .18, loud: .2, wave: 'triangle' }); break;
+      case 'miss': this.hiss(this.out, 2600, 900, .18, .34); this.tone(this.out, { from: 240, to: 170, long: .1, loud: .14, wave: 'triangle' }); break;
+      case 'fling': this.hiss(this.out, 500, 2100, .4, .3 + e.size * .2, 0, .8, .09); break; case 'let': this.hiss(this.out, 1500, 600, .14, .3); break;
+      case 'gold': this.bell(this.out, 1175, .8); break; case 'loose': this.tone(this.out, { from: 320, to: 130, long: .26, loud: .6, wave: 'triangle' }); this.hiss(this.out, 900, 400, .1, .25); break;
       case 'pull': this.tone(this.out, { from: 150, to: 34, long: .6, loud: .9 }); this.hiss(this.out, 5200, 300, .4, .6); this.bell(this.out, 587, .7, .03); this.tone(this.out, { from: 2300, to: 700, long: .22, loud: .3, wave: 'square' }); this.horn(this.out, 196, .8, .16, .1); break;
       case 'stage': case 'bare': this.horn(this.out, 147, 1.3, .22); this.horn(this.out, 220, 1.1, .18, .18); if (e.type === 'bare') this.horn(this.out, 294, 1.2, .18, .36); break;
       case 'free': [392, 494, 587, 784, 988].forEach((n, i) => this.bell(this.out, n, .6, i * .11)); this.tone(this.out, { from: 90, to: 28, long: 1.2, loud: .9 }); break;
-      case 'buck': this.tone(this.out, { from: 420, to: 60, long: .4, loud: .4, wave: 'sawtooth' }); break; case 'hurt': this.tone(this.out, { from: 200, to: 48, long: .5, loud: .7, wave: 'triangle' }); this.hiss(this.out, 2800, 260, .35, .5); break;
+      case 'buck': this.tone(this.out, { from: 420, to: 60, long: .4, loud: .7, wave: 'sawtooth' }); break; case 'hurt': this.tone(this.out, { from: 200, to: 48, long: .5, loud: 1.1, wave: 'triangle' }); this.hiss(this.out, 2800, 260, .35, .8); break;
       case 'cloud': this.hiss(this.out, 260, 1300, .5, .35 * e.size, 0, .6, .05); this.tone(this.out, { from: 90, to: 190, long: .3, loud: .4 }); break;
-      case 'kite': this.tone(this.out, { from: 520, to: 1040, long: .2, loud: .22, wave: 'triangle' }, true); break; case 'mend': [523, 659, 784].forEach((n, i) => this.tone(this.out, { from: n, long: .5, loud: .22, wave: 'triangle', wait: i * .09 }, true)); break;
-      case 'aim': this.tone(this.out, { from: 330, to: 990, long: 1.2, loud: .13, wave: 'sawtooth', attack: .1 }); break; case 'burn': this.tone(this.out, { from: 110, to: 60, long: .6, loud: .5, wave: 'sawtooth' }); this.hiss(this.out, 4200, 900, .5, .5); break;
+      case 'kite': this.tone(this.out, { from: 520, to: 1040, long: .2, loud: .36, wave: 'triangle' }, true); break; case 'mend': [523, 659, 784].forEach((n, i) => this.tone(this.out, { from: n, long: .5, loud: .22, wave: 'triangle', wait: i * .09 }, true)); break;
+      case 'aim': this.tone(this.out, { from: 330, to: 990, long: 1.2, loud: .26, wave: 'sawtooth', attack: .1 }); for (const n of [0, .45, .8, 1.05]) this.tone(this.out, { from: 880, long: .09, loud: .3, wave: 'triangle', wait: n }); break; case 'burn': this.tone(this.out, { from: 110, to: 60, long: .6, loud: .5, wave: 'sawtooth' }); this.hiss(this.out, 4200, 900, .5, .5); break;
       case 'draw': this.horn(g, 73, 1.5, .5); break; case 'toll': this.bell(this.out, 147, 2.2); this.tone(this.out, { from: 74, to: 36, long: 1.8, loud: .8 }); break; case 'held': this.tone(this.out, { from: 660, to: 880, long: .25, loud: .2, wave: 'triangle', wait: .15 }, true); break;
       case 'step': this.tone(g, { from: vary(64), to: 26, long: .4, loud: .9 * e.size }); this.hiss(g, 300, 90, .4, .3); this.tone(g, { from: vary(210), to: 150, long: .3, loud: .1, wave: 'sawtooth', wait: .1, attack: .08 }); break;
-      case 'flare': this.hiss(g, 700, 2600, .4, .4); break; case 'pop': this.tone(g, { from: 170, to: 40, long: .35, loud: .7 }); this.hiss(g, 3600, 300, .3, .6); break;
+      case 'flare': this.hiss(g, 700, 2600, .45, .9); this.tone(g, { from: 520, to: 1040, long: .35, loud: .35, wave: 'triangle' }); break; case 'pop': this.tone(g, { from: 170, to: 40, long: .35, loud: .7 }); this.hiss(g, 3600, 300, .3, .6); break;
       case 'shut': case 'open': for (let i = 0; i < 4; i++) this.tone(g, { from: e.type === 'open' ? 500 + i * 90 : 780 - i * 90, long: .06, loud: .3, wave: 'square', wait: i * .05 }); break; case 'near': this.hiss(this.out, 700, 2600, .3, .4, 0, 1, .08); break;
       case 'wave': this.horn(this.out, 98, 1.4, .24); this.horn(this.out, 147, 1.2, .2, .3); break; case 'won': [196, 247, 294, 392].forEach((n, i) => this.horn(this.out, n, 1.7, .16, i * .2)); break; case 'down': this.tone(this.out, { from: 180, to: 34, long: 1.6, loud: .7, wave: 'triangle' }); break;
     }

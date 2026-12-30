@@ -32,7 +32,7 @@ export function stacks(posts: Post[]) {
     all.push(part(g, (_x, y, z) => rock[Math.floor(hash(Math.floor((y + z * .18) / 3.4) + s) * rock.length)], p.x, 0, p.z));
     all.push(part(tube(p.r * .92, p.r * 1.06, 1.5, sides), (x, _y, z) => turf[Math.floor(hash(x * 3 + z * 5) * 3)], p.x, p.h - .45, p.z));
     if (p !== posts[0]) for (let i = 0; i < 7; i++) { const a = hash(i + s) * 6.28, d = p.r * (.35 + hash(i + s + 9) * .5), h = .9 + hash(i * 3 + s) * 1.5; all.push(part(new THREE.ConeGeometry(.45, h, 4), turf[i % 3], p.x + Math.cos(a) * d, p.h + h / 2 + .2, p.z + Math.sin(a) * d)); }
-    for (let i = 0; i < 5; i++) { const a = hash(i * 7 + s) * 6.28, y = p.h * (.35 + hash(i + s) * .6), long = 2 + hash(i + s + 4) * 5; all.push(part(box(.7, long, .7), turf[(i + 1) % 3], p.x + Math.cos(a) * p.r * .86, y - long / 2, p.z + Math.sin(a) * p.r * .86)); }
+    for (let i = 0; i < 5; i++) { const a = hash(i * 7 + s) * 6.28, y = p.h * (.35 + hash(i + s) * .6), long = 2 + hash(i + s + 4) * 5; for (let j = 0; j < 3; j++) { const b = a + (j - 1) * .1, down = long * (.45 + hash(i * 5 + j + s) * .55); all.push(part(new THREE.ConeGeometry(.34, down, 4).rotateX(Math.PI), turf[(i + j) % 3], p.x + Math.cos(b) * p.r * .94, y - down / 2, p.z + Math.sin(b) * p.r * .94)); } }   // ivy, in tapering strands
     const lean = hash(s + 2) * 6.28, mx = p.x + Math.cos(lean) * p.r * .45, mz = p.z + Math.sin(lean) * p.r * .45;
     if (p !== posts[0]) all.push(part(tube(.16, .24, 4.4, 6), '#5b4438', mx, p.h + 2.2, mz), part(box(1.7, .16, .16), '#5b4438', mx + .6, p.h + 4.1, mz));
     if (hash(s + 5) > .55) { const r = p.r + .55, y = p.h * .62; all.push(part(new THREE.TorusGeometry(r, .34, 5, 14).rotateX(Math.PI / 2), '#c9a15a', p.x, y, p.z)); }

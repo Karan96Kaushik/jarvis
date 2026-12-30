@@ -12,7 +12,8 @@ import type { Place } from './levels';
 import * as model from './models';
 
 /** Values worth tuning. */
-const CFG = { fov: 60, look: -.14, hands: 8, size: 1.75, bits: 420, bitsPhone: 200, grass: 2200, grassPhone: 800, slow: 21, slowCamera: 42,
+const CFG = { fov: 60, look: -.14, tilt: .2, widen: 16,   // how far the view tips up and opens out for a giant too tall to fit
+  hands: 8, size: 1.75, bits: 420, bitsPhone: 200, grass: 2200, grassPhone: 800, slow: 21, slowCamera: 42,
   stand: [27, 32],   // people in the picture stand this deep: nearer things pass in front of them, further ones behind
   hide: .8 };        // how much a person hides. The rest shows through, so a Titan behind you is not lost
 
@@ -63,9 +64,9 @@ const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], 
 /** Draws the Attack on Titan battlefield from behind Eren's Attack Titan eyes. */
 export class Scene implements Eye {
   private gl: THREE.WebGLRenderer; private scene = new THREE.Scene(); private camera = new THREE.PerspectiveCamera(CFG.fov, 1, .4, 520); private lens: Lens; private time = { value: 0 };
-  private shapes: Record<Shape, Batch>; private eyes: Batch; private spots: Batch; private dust: Puffs; private glow: Puffs; private rings: Rings; private dome: THREE.Mesh; private env: THREE.WebGLRenderTarget; private sun = new THREE.DirectionalLight('#ffe3bd', 3.7); private flash = new THREE.PointLight('#ffdd66', 0, 110, 1.2); private lamp = new THREE.Vector3();
+  private shapes: Record<Shape, Batch>; private eyes: Batch; private spots: Batch; private bars: Batch; private dust: Puffs; private glow: Puffs; private rings: Rings; private dome: THREE.Mesh; private env: THREE.WebGLRenderTarget; private sun = new THREE.DirectionalLight('#ffe3bd', 3.7); private flash = new THREE.PointLight('#ffdd66', 0, 110, 1.2); private lamp = new THREE.Vector3();
   private bits: Bit[] = []; private bolts: Bolt[] = []; private joints = [-1, 1].map(() => OPEN.map(() => new THREE.Vector3())); private wrists = [-1, 1].map(() => ({ at: new THREE.Vector3(), lunge: 0, live: false }));
-  private trauma = 0; private slump = 0; private slowed = 0; private rested = 9; private ratio: number; private level: number; private gaps = { sum: 0, n: 0, done: false }; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private trauma = 0; private slump = 0; private wide = CFG.fov; private slowed = 0; private rested = 9; private ratio: number; private level: number; private gaps = { sum: 0, n: 0, done: false, first: null as { mean: number; ratio: number; level: number } | null }; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private fight: Fight; private seeing: boolean; private phone: boolean;
   /** Everything that belongs to the walled district / forest, hidden when playing in AR. */
   private outdoors: THREE.Object3D[] = []; private wallMesh!: THREE.Mesh; private districtMesh!: THREE.Mesh; private forestMesh!: THREE.Mesh; private woodsMesh!: THREE.Object3D; private canal!: THREE.Mesh; private ground!: THREE.Mesh; private fill!: THREE.DirectionalLight; private ar = false; private mask: THREE.DataTexture | null = null; private seen = 0;
@@ -98,7 +99,8 @@ export class Scene implements Eye {
       bale: batch(model.bale(), 24, rough), tree: batch(model.tree(), 90, rough), cart: batch(model.cart(), 24), boat: batch(model.boat(), 24), house: batch(model.house(), 24, rough), barrel: batch(model.barrel(), 24), bell: batch(model.bell(), 24, matter(.28, .85)), spear: batch(model.spear(), 24, matter(.32, .72)),
     };
     this.eyes = new Batch(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff').multiplyScalar(4.8), fog: false }), 220, scene, false);
-    this.spots = new Batch(new THREE.TorusGeometry(1, .035, 6, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff').multiplyScalar(2.4), transparent: true, depthTest: false, fog: false }), 24, scene, false); this.spots.mesh.renderOrder = 6;
+    this.spots = new Batch(new THREE.TorusGeometry(1, .035, 6, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff').multiplyScalar(2.4), transparent: true, depthTest: false, fog: false }), 48, scene, false); this.spots.mesh.renderOrder = 6;
+    this.bars = new Batch(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false }), 90, scene, false); this.bars.mesh.renderOrder = 7;
     this.dust = new Puffs(phone ? 190 : 380, false, scene); this.dust.light.value.set('#fff5ea'); this.glow = new Puffs(phone ? 180 : 340, true, scene); this.rings = new Rings(scene);
 
     const washed = matter(.86, 0, this.wash); this.turf = matter(.86);
@@ -166,7 +168,7 @@ export class Scene implements Eye {
     sun.intensity = 1 + level * 4.4; fill.intensity = .3 + level; scene.environmentIntensity = .3 + level * .9; V.set(clamp(room.side, -1, 1) * .7, .75, .42).normalize(); sun.position.copy(V.multiplyScalar(90)); sun.position.z -= 34;
   }
   get tempo() { return this.slowed > 0 ? .3 : 1; }
-  resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.lens.level = this.level; this.lens.resize(this.gl.domElement.width, this.gl.domElement.height); this.camera.aspect = w / h; this.camera.fov = w < h ? 72 : CFG.fov; this.camera.updateProjectionMatrix(); this.fight.fit(Math.tan(this.camera.fov * Math.PI / 360) * w / h); }
+  resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.lens.level = this.level; this.lens.resize(this.gl.domElement.width, this.gl.domElement.height); this.camera.aspect = w / h; this.wide = w < h ? 72 : CFG.fov; this.camera.fov = this.wide; this.camera.updateProjectionMatrix(); this.fight.fit(Math.tan(this.camera.fov * Math.PI / 360) * w / h); }
 
   ray(at: Pt): P3 { V.set(at.x / innerWidth * 2 - 1, 1 - at.y / innerHeight * 2, .5).unproject(this.camera).sub(this.camera.position).normalize(); return { x: V.x, y: V.y, z: V.z }; }
   /** A place in front of you, `deep` units along the way you face. */
@@ -189,7 +191,7 @@ export class Scene implements Eye {
     if (this.calm) return; V.set(at.x, at.y, at.z).project(this.camera); this.lens.set.focus.value.set(clamp(V.x * .5 + .5, .2, .8), clamp(V.y * .5 + .5, .25, .8)); this.rush = Math.max(this.rush, rush);
     if (frame && this.sinceFrame > 1) { this.sinceFrame = 0; this.frameLeft = .06; }
   }
-  private rush = 0; private sinceFrame = 9; private frameLeft = 0;
+  private rush = 0; private tall = 0; private sinceFrame = 9; private frameLeft = 0;
   private shake(v: number) { this.trauma = Math.min(1, this.trauma + v); }
 
   show(e: Happening) {
@@ -202,6 +204,7 @@ export class Scene implements Eye {
       this.shake(.1 + e.size * .05 * near); if (e.size > 3 && !this.calm) this.pause(.1);
       if (e.zone === 'nape') this.strike(e, 1, true); else this.strike(e, .4);
     }
+    else if (e.type === 'far') this.cloud(e, .7, 3, DUST, 1.5);
     else if (e.type === 'fell') { this.steam(e, 3.2 * e.size, 22); this.burst(e, 'abnormal', 2.2 * e.size); this.shake(.35); this.pause(.22 * e.size); this.strike(e, .8, e.size > 1.35); }
     else if (e.type === 'crack') {
       this.burst(e, e.size > 2 ? 'spear' : 'boulder', 1 + e.size * .65); this.steam(e, 1.4 * e.size, e.size > 2 ? 16 : 7);
@@ -579,6 +582,26 @@ export class Scene implements Eye {
     }
   }
 
+  /** Rings what a free hand would pick up, and the weak spot of every giant while you hold something. A bar shows how hurt each one is. */
+  private marks(list: Shown[], now: number) {
+    const { fight, spots, bars, camera } = this; if (fight.over || fight.won) return; const face = camera.quaternion, up = fight.giants.filter((g) => g.state !== 'fall');
+    for (const h of list) {
+      if (h.busy || h.idle) continue; const t = fight.pick(this.ray(h.at)); if (!t || t.state === 'foe') continue;
+      spots.pose(V.set(t.x, t.y, t.z), face, S.setScalar(KINDS[t.kind].r * 1.3 + Math.sin(now * 7) * .08), '#fff0b8');
+    }
+    if (list.some((h) => h.busy)) for (const g of up) { const near = !fight.distant(g); spots.pose(V.set(g.x, floor(g.z) + g.h * .86, g.z + g.h * .12), face, S.setScalar(g.h * (near ? .125 + Math.sin(now * 6) * .012 : .07)), near ? '#ffd45e' : '#7d8794'); }
+    for (const g of up) {
+      const whole = BREEDS[g.breed].hp, most = g.breed === 'armored' ? PLATE : g.breed === 'colossal' ? BOSS_PLATE : g.breed === 'female' ? FEMALE_GUARD : 0, big = g.breed === 'colossal' || g.breed === 'aberrant';
+      if (!big && (g.hp > whole - .01 && g.plate >= most || !g.regen && (g.hurtAt ?? 0) > 3.5)) continue;
+      // Kept at one size on the screen, and never above the top of it.
+      const away = Math.hypot(g.x, g.z), k = Math.max(away, 20) * .0125, wide = (big ? 15 : 7) * k, tall = .62 * k, y = Math.min(floor(g.z) + g.h * 1.1, camera.position.y + away * Math.tan(camera.fov * Math.PI / 360 + camera.rotation.x - .06)), side = V.set(1, 0, 0).applyQuaternion(face).clone();
+      const bar = (at: number, w: number, dy: number, h: number, colour: string) => bars.pose(W.set(g.x, y + dy, g.z).addScaledVector(side, at), face, S.set(w, h, 1), colour);
+      bar(0, wide + .5 * k, 0, tall + .5 * k, '#171311'); const full = clamp(g.hp / whole, 0, 1); if (full > 0) bar(-wide * (1 - full) / 2, wide * full, 0, tall, g.regen ? '#f2f6f7' : full < .34 ? '#ffb03a' : '#e8503a');
+      if (g.breed === 'colossal') for (const n of [1, 2]) bar(wide * (n / 3 - .5), .16 * k, 0, tall, '#171311');
+      for (let i = 0; i < Math.ceil(g.plate); i++) bar((i - (most - 1) / 2) * 1.5 * k, 1.2 * k, 1.05 * k, .5 * k, '#bfeaff');
+    }
+  }
+
   /** Ambient Survey Corps ODM Gear scouts zipping past the rooftops, Wall parapet, or Giant Tree trunks trailing white gas plumes. */
   private scouts(now: number) {
     if (this.ar) return;
@@ -628,18 +651,20 @@ export class Scene implements Eye {
     const { fight, camera, lens } = this, dt = real * this.tempo, now = (this.time.value += dt); this.slowed -= real; this.rested += real;
     for (const e of fight.take()) this.show(e);
     this.trauma = Math.max(0, this.trauma - real * 1.5); this.slump += ((fight.over ? 1 : 0) - this.slump) * ease(fight.over ? 2.2 : 5, real); const k = this.calm ? 0 : this.trauma ** 2, { eye } = RULES;
-    camera.position.set(eye.x + Math.sin(now * .5) * .12, eye.y + Math.sin(now * .9) * .1 - this.slump * 8.5, eye.z); camera.rotation.set(CFG.look + this.slump * .5 + Math.sin(now * 31) * .022 * k, Math.sin(now * 27 + 1) * .022 * k, Math.sin(now * 23 + 2) * .03 * k + this.slump * .28); camera.updateMatrixWorld();
-    for (const b of Object.values(this.shapes)) b.start(); this.eyes.start(); this.spots.start();
+    // Tips the view up for anything whose head would be off the top, since that is where its weak spot is.
+    const need = fight.giants.reduce((n, g) => (g.state === 'fall' ? n : Math.max(n, Math.atan2(g.h * .97 - eye.y, Math.hypot(g.x, g.z)))), 0); this.tall += (clamp((need - .34) / .25, 0, 1) - this.tall) * ease(1.8, real); const fov = this.wide + this.tall * (this.wide > 70 ? 6 : CFG.widen); if (Math.abs(fov - camera.fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    camera.position.set(eye.x + Math.sin(now * .5) * .12, eye.y + Math.sin(now * .9) * .1 - this.slump * 8.5, eye.z); camera.rotation.set(CFG.look + this.tall * CFG.tilt + this.slump * .5 + Math.sin(now * 31) * .022 * k, Math.sin(now * 27 + 1) * .022 * k, Math.sin(now * 23 + 2) * .03 * k + this.slump * .28); camera.updateMatrixWorld();
+    for (const b of Object.values(this.shapes)) b.start(); this.eyes.start(); this.spots.start(); this.bars.start();
     for (const g of fight.giants) {
       this.giant(g);
       // A ring closes on a giant winding up, and turns white when a punch will counter it.
-      if (g.state === 'windup') { const left = clamp(1 - g.t / RULES.windup, 0, 1), now = fight.exposed(g); this.spots.pose(V.set(g.x, floor(g.z) + g.h * .66, g.z + g.h * .2), R.copy(camera.quaternion), S.setScalar(g.h * (.12 + left * .34)), now ? '#ffffff' : '#ff5a3c'); }
+      if (g.state === 'windup') { const left = clamp(1 - g.t / fight.windup, 0, 1), now = fight.exposed(g); this.spots.pose(V.set(g.x, floor(g.z) + g.h * .66, g.z + g.h * .2), R.copy(camera.quaternion), S.setScalar(g.h * (.12 + left * .34)), now ? '#ffffff' : '#ff5a3c'); }
     }
     this.sinceFrame += real; this.frameLeft -= real; this.rush = Math.max(fight.raging > 0 && !this.calm ? .22 : 0, this.rush - real * 2.6); lens.set.rush.value = this.rush; lens.set.impact.value = this.frameLeft > 0 ? 1 : 0;
     if (this.rush < .3) lens.set.focus.value.lerp(CENTRE, ease(4, real));
     if (fight.raging > 0 && dt) for (const w of this.wrists) if (w.live && Math.random() < .5) this.glow.add({ x: w.at.x + rnd(1.2), y: w.at.y + rnd(1), z: w.at.z + rnd(.6), vx: rnd(1.5), vy: 4 + Math.random() * 3, vz: rnd(1), size: .5 + Math.random() * .5, grow: -.5, colour: pick(['#ff5a30', '#ff9a4a']), alpha: .6, life: .5 });
     this.things(); this.hands(hands, real); this.pieces(dt); this.lightning(real); this.scouts(now);
-    for (const b of Object.values(this.shapes)) b.done(); this.eyes.done(); this.spots.done();
+    for (const b of Object.values(this.shapes)) b.done(); this.eyes.done(); this.marks(hands, now); this.spots.done(); this.bars.done();
 
     // Survey Corps signal smoke flares rising past the 50m Wall + battle ash/embers
     if (dt && !this.ar) {
@@ -656,10 +681,12 @@ export class Scene implements Eye {
     this.flash.intensity *= Math.exp(-dt * 6.5); const { shock } = lens.set; shock.value.z += dt * 1.5; shock.value.w *= Math.exp(-dt * 4); lens.set.time.value = now; lens.set.bright.value = 1 + this.trauma * .1 + Math.min(.25, this.flash.intensity / 4500);
     this.gl.info.reset(); lens.render(this.scene, camera); this.adapt(real * 1000);
   }
-  /** Lowers sharpness, then effects, while the picture cannot keep up. */
+  /** Lowers sharpness, then effects, while the picture cannot keep up. Puts it all back if none of it helped, as when a battery saver holds the screen at 30. */
   private adapt(gap: number) {
     const { gaps } = this; if (gaps.done || this.rested < 0 || !gap || gap > 90) return; gaps.sum += gap; if (++gaps.n < 100) return; const mean = gaps.sum / gaps.n; gaps.sum = gaps.n = 0;
-    if (mean < (this.seeing ? CFG.slowCamera : CFG.slow)) return; if (this.ratio > .95) this.ratio *= .84; else if (this.level > 0) this.level--; else if (this.ratio > .7) this.ratio *= .84; else { gaps.done = true; return; } this.resize();
+    if (mean < (this.seeing ? CFG.slowCamera : CFG.slow)) return; gaps.first ??= { mean, ratio: this.ratio, level: this.level };
+    if (this.ratio > .95) this.ratio *= .84; else if (this.level > 0) this.level--; else if (this.ratio > .7) this.ratio *= .84;
+    else { gaps.done = true; if (mean < gaps.first.mean * .9) return; this.ratio = gaps.first.ratio; this.level = gaps.first.level; } this.resize();
   }
   load() { const { calls, triangles } = this.gl.info.render; return { calls, triangles, bits: this.bits.length, ratio: this.ratio, level: this.level }; }
   dispose() { this.scene.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; o.geometry.dispose(); for (const m of [o.material].flat()) { m.uniforms?.map?.value?.dispose(); m.dispose(); } if (o instanceof THREE.InstancedMesh) o.dispose(); }); this.mask?.dispose(); this.lens.dispose(); this.env.dispose(); this.sun.shadow.map?.dispose(); this.gl.dispose(); }

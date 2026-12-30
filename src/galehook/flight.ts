@@ -18,10 +18,10 @@ export const CFG = {
   edge: 172,           // past here the wind turns you round
   fling: 1.07, lift: 7,   // what letting go at the right moment is worth
   load: .16, loadFast: 62,   // how fast the ring closes: a steady part, and one that needs speed
-  early: .97,          // let go before this and the bolt stays in
+  early: .9,           // let go before this and the bolt stays in. A little short of gold still counts
   gold: 1.05,          // seconds the ring stays gold before the beast bucks you off
   dive: 80, taken: 6, // pull towards an uncovered lamp, and how near counts as reaching it
-  beam: 2.3, safe: 1.8,  // how wide the hot light is, and how long you cannot be hurt again
+  beam: 2.1, safe: 1.8,  // how wide the hot light is, and how long you cannot be hurt again
   bell: 72,            // how far the bell carries
   flare: 4.4, flareLife: 8,
   kites: 14, mend: 26, // kites aloft, and seconds between ones that mend you
@@ -116,6 +116,7 @@ export class Flight {
   private tick(dt: number) {
     const { p, vel } = this; if (!this.begun) return;
     if (!this.over && !this.won) this.time += dt; this.rest = Math.max(0, this.rest - dt); this.idle += dt; if (this.idle > 2.5 && !this.lines.size) this.wind = Math.max(0, this.wind - dt * .12);
+    for (const b of this.beasts) for (const o of b.bolts) o.jam = false; for (const l of this.lines.values()) if (l.to.kind === 'bolt') l.to.bolt.jam = true;   // a line you hang from holds the shutter open
     for (const b of this.beasts) b.step(dt, p, vel, (type, at, size) => { if (this.over || this.won) { if (type !== 'step') return; } if (type === 'flare') { if (this.flares.length < 7) this.flares.push({ ...at, y: at.y - 3, t: 0, id: this.nextId++ }); } if (type === 'toll') this.toll(at); this.tell(type, at, size, b); }, this.beasts.some((o) => o !== b && (o.state === 'aim' || o.state === 'burn' || o.state === 'toll')));
     if (!this.hunt) this.beasts = this.beasts.filter((b) => b.up || b.t < 14);
     this.fly(dt); this.hold(dt); this.bump(dt); this.turn(dt); this.harm(dt); this.aloft(dt);
@@ -142,7 +143,7 @@ export class Flight {
         if (d < CFG.taken) this.free(l.to.beast, ux, uz); continue;
       }
       if (l.to.kind === 'bolt' && (l.to.bolt.out || !l.to.bolt.open)) { this.lines.delete(l.id); this.tell('loose', at, l.load); continue; }
-      const short = l.to.kind === 'bolt' ? CFG.orbit : CFG.short, reel = l.to.kind === 'bolt' ? 30 : l.to.kind === 'kite' ? 40 : CFG.reel * (1 + this.wind * .5);
+      const short = l.to.kind === 'bolt' ? CFG.orbit : l.to.kind === 'kite' ? 5 : CFG.short, reel = l.to.kind === 'bolt' ? 30 : l.to.kind === 'kite' ? 40 : CFG.reel * (1 + this.wind * .5);
       l.len = Math.max(short, Math.min(l.len, d + .5) - reel * dt);
       if (d > l.len) {
         // The line is tight: slide along it, never stretch it. Hauling in adds the speed it takes.
@@ -176,10 +177,10 @@ export class Flight {
     // On a bolt, look at the bolt: its ring says when to let go.
     const held = [...this.lines.values()].find((l) => l.to.kind === 'bolt' || l.to.kind === 'lamp');
     if (held) { const at = this.spot(held.to), dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz) || 1, k = Math.min(3, d / 3); x += dx / d * k; z += dz / d * k; }
-    else if (b) { const at = b.heart, dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz) || 1, k = clamp((d - 9) / 26, 0, 1) * (b.state === 'bare' ? 1.6 : 1); x += dx / d * k; z += dz / d * k; }
+    else if (b) { const at = b.heart, dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz) || 1, k = clamp((d - 6) / 16, .6, 1) * (b.state === 'bare' ? 1.6 : 1); x += dx / d * k; z += dz / d * k; }
     if (n > 3) { const k = Math.min(.55, n / 40); x += vel.x / n * k; z += vel.z / n * k; }
     x -= Math.cos(this.yaw) * this.steer * .35; z += Math.sin(this.yaw) * this.steer * .35;
-    if (Math.hypot(x, z) < .15) return; let gap = Math.atan2(x, z) - this.yaw; gap = Math.atan2(Math.sin(gap), Math.cos(gap)); const most = held ? 4 : 2.1; this.yaw += clamp(gap * (held ? 5 : 2.6), -most, most) * dt;
+    if (Math.hypot(x, z) < .15) return; let gap = Math.atan2(x, z) - this.yaw; gap = Math.atan2(Math.sin(gap), Math.cos(gap)); const most = held ? 4 : 3.2; this.yaw += clamp(gap * (held ? 5 : 3.6), -most, most) * dt;
   }
 
   // Trouble

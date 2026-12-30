@@ -32,15 +32,15 @@ Play it with a real camera and tune the values at the top of `builder.ts` and `w
 
 Next: drive it with a real camera, then tune the values at the top of `pilot.ts`.
 
-## Heavyhand
+## Attack on Titan (`heavyhand`)
 
 | Part | Done | Could come next |
 | --- | --- | --- |
-| Throwing | Rocks, trees, carts, boats, houses, bells, exploding barrels, small giants, giants' own arms; catching, blocking, punching | Two-handed lifts |
-| Giants | Waders, slingers that throw back, elders, reefbacks with a plate to break, wounds that show, waves | More kinds |
-| Levels | Four places with their own goals, a boss in three stages, an ending, saved progress, an endless fight | Different layouts for each place, more levels, difficulty settings |
+| Throwing | Rocks, trees, carts, boats, houses, bells, exploding barrels, small giants, giants' own arms, Thunder Spears; catching, blocking, punching; rings on what you would grab and where to aim | Two-handed lifts |
+| Titans | Ordinary and small ones, Female, Armored, Beast and Colossal; armour to break, healing, health bars, waves that overlap | More ways for each to attack |
+| Battles | Five places with their own goals, a boss in three stages, an ending, saved progress, an endless fight | Different layouts for each place, difficulty settings |
 | AR | Giants in your room over a laptop webcam, shadows on the floor, light matched to the room, people in front of distant giants | Finding the real floor, furniture in front of giants, headsets |
-| Sound | Footsteps, throws, a break for each material, the bell, giants' voices, sea and wind, music that follows the fight | A volume setting |
+| Sound | Footsteps, throws, a break for each material, the bell, Titans' voices, a chime when to counter, wind, music that follows the fight | A volume setting |
 
 Next: play it with a real camera, then tune the values at the top of `grip.ts`. So far it was checked with a mouse and simulated hands.
 

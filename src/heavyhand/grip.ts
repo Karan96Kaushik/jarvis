@@ -15,7 +15,7 @@ const CFG = {
 /** Works out where the screen points, supplied by the scene. */
 export type Eye = { ray(at: Pt): P3; hold(at: Pt, r: number): P3 };
 /** What the scene draws as one of your hands. `pts` are the real joints, in screen pixels, when a camera sees them. */
-export type Shown = { side: -1 | 1; at: Pt; shut: number; pts: Pt[] | null; busy: boolean };
+export type Shown = { side: -1 | 1; at: Pt; shut: number; pts: Pt[] | null; busy: boolean; /** Only there to be seen: nobody is pointing with it. */ idle?: boolean };
 
 /** Turns pinches, fingers and the mouse into grabbing, throwing and punching. */
 export class Grip implements Handler {
@@ -74,7 +74,7 @@ export class Grip implements Handler {
       const want = this.trails.has(id) ? (t ? .62 : 1) : 0, shut = (this.shut.get(id) ?? 0) + (want - (this.shut.get(id) ?? 0)) * (1 - Math.exp(-dt * 22)); this.shut.set(id, shut);
       out.push({ side: this.side(id, at), at, shut, pts: this.seen.find((h) => `hand${h.id}` === id)?.pts ?? null, busy: !!t });
     }
-    if (!this.camera) for (const side of [-1, 1] as const) if (!out.some((h) => h.side === side)) out.push({ side, at: { x: innerWidth * (.5 + side * .33), y: innerHeight * .93 }, shut: .3, pts: null, busy: false });   // an idle hand, waiting
+    if (!this.camera) for (const side of [-1, 1] as const) if (!out.some((h) => h.side === side)) out.push({ side, at: { x: innerWidth * (.5 + side * .33), y: innerHeight * .93 }, shut: .3, pts: null, busy: false, idle: true });   // waiting
     return out;
   }
 }

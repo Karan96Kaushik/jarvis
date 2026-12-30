@@ -246,7 +246,7 @@ html, body { overscroll-behavior: none; } .stage { -webkit-user-select: none; -w
   .door h1 { font-size: min(16vw, 8.5vh); } .door > p { font-size: 19px; max-width: 17em; } .door > p small { font-size: 17px; margin-top: 4px; } .door dl { display: none; } .go button { min-height: 46px; } .door > :not(.art) { position: relative; }
   .art { position: absolute; margin: 0; inset: 0 0 0 40%; opacity: .6; mask-image: linear-gradient(90deg, #0000, #000 75%); -webkit-mask-image: linear-gradient(90deg, #0000, #000 75%); } .art img { mask-image: none; -webkit-mask-image: none; } .cluster { opacity: .75; justify-self: end; margin-right: 16px; } .cluster span { width: 52px; } .art .rings { width: 130px; justify-self: end; margin-right: 6px; opacity: .8; }
   .note { padding: 10px 18px 14px; }
-  .palmstead-top em, .rustbloom-top em, .race-top em { display: none; } .palmstead-top button::first-letter, .race-top button::first-letter { text-transform: uppercase; } .paused p { font-size: 72px; } .help-card { padding: 16px; } .help-rows { gap: 16px; }
+  .palmstead-top em, .rustbloom-top em, .race-top em { display: none; } .palmstead-top button::first-letter, .race-top button::first-letter { text-transform: uppercase; } .paused p { font-size: min(72px, 16vw); } .help-card { padding: 16px; } .help-rows { gap: 16px; }
 }
 /* a tall tablet has room for the globe and the messages after all */
 @media (min-width: 721px) and (max-width: 1000px) and (min-height: 900px) { .globe, .comms { display: block; } .core { bottom: 320px; } .comms, .deck { bottom: 64px; } }

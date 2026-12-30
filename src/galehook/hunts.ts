@@ -4,13 +4,13 @@ import type { Breed } from './beasts.ts';
 export type Sky = 'dusk' | 'mist' | 'night' | 'storm';
 export type Hunt = { name: string; sky: Sky; who: Breed[]; task: string; before: string; after: string; /** Seconds for three, two and one lights. */ par: [number, number] };
 export const HUNTS: Hunt[] = [
-  { name: 'Long Meg', sky: 'dusk', who: ['stilt'], par: [60, 110], task: 'Pull three bolts, then take the lamp',
+  { name: 'Long Meg', sky: 'dusk', who: ['stilt'], par: [50, 95], task: 'Pull three bolts, then take the lamp',
     before: 'Last night every lighthouse on the coast stood up and walked off into the cloud sea. Long Meg has not gone far.', after: 'Meg folds up her legs and goes back to sleep. One lamp home.' },
-  { name: 'The Harbour Pair', sky: 'mist', who: ['scuttle', 'scuttle'], par: [120, 200], task: 'Their shutters open only when they shine. Draw the beam, then strike',
+  { name: 'The Harbour Pair', sky: 'mist', who: ['scuttle', 'scuttle'], par: [105, 180], task: 'Their shutters open only when they shine. Draw the beam, then strike',
     before: 'Two squat harbour lights, never seen apart. They keep their bolts shuttered until they shine.', after: 'The pair settle down side by side, lamps out, still bickering.' },
-  { name: 'The Long String', sky: 'night', who: ['string', 'stilt'], par: [130, 220], task: 'Ride the flying buoys and mind the flares behind them',
+  { name: 'The Long String', sky: 'night', who: ['string', 'stilt'], par: [75, 130], task: 'Ride the flying buoys and mind the flares behind them',
     before: 'The channel buoys have slipped their moorings and learned to fly. They will tow you, if you can hold on.', after: 'One by one the buoys drop back to the water and start to ring.' },
-  { name: 'Old Toller', sky: 'storm', who: ['toller'], par: [150, 260], task: 'Four bolts in the knees, three in the tower. Hold a line when the bell tolls',
+  { name: 'Old Toller', sky: 'storm', who: ['toller'], par: [90, 160], task: 'Four bolts in the knees, three in the tower. Hold a line when the bell tolls',
     before: 'The oldest light of all, and the one that woke the rest. When its bell tolls, be holding on to something.', after: 'Old Toller looks at the sea for a while, then sits.' },
 ];
 export const ENDING = 'Every lamp is lit and every light is where the charts say it should be. For now.';
