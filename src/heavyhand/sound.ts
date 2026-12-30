@@ -1,4 +1,5 @@
 import type { Happening, Kind } from './fight';
+import { Music } from './music';
 
 /** Heavyhand's sounds. All of them are made here from noise and simple tones, so there are no recordings to download. */
 
@@ -14,18 +15,20 @@ const vary = (v: number, by = .12) => v * (1 + (Math.random() - .5) * 2 * by);
 
 export class Sound {
   private out: GainNode; private noise: AudioBuffer; private playing = 0; private last = new Map<string, number>(); private on: boolean;
-  private ctx: BaseAudioContext;
-  constructor(ctx: BaseAudioContext, on = true) {
+  private ctx: BaseAudioContext; readonly music: Music;
+  constructor(ctx: BaseAudioContext, on = true, music = true) {
     this.ctx = ctx; this.on = on;
     this.out = ctx.createGain(); this.out.gain.value = on ? CFG.loud : 0;
     // Several things often break at once. This keeps the sum from crackling.
     const press = ctx.createDynamicsCompressor(); press.threshold.value = -16; press.ratio.value = 8; press.attack.value = .003; press.release.value = .2; const trim = ctx.createGain(); trim.gain.value = CFG.trim; this.out.connect(press).connect(trim).connect(ctx.destination);
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.weather(420, .11, CFG.sea); this.weather(900, .067, CFG.wind);
+    this.weather(420, .11, CFG.sea); this.weather(900, .067, CFG.wind); this.music = new Music(ctx, this.out, this.noise, music);
   }
   mute(on: boolean) { this.on = on; this.out.gain.setTargetAtTime(on ? CFG.loud : 0, this.ctx.currentTime, .04); }
   /** Browsers may hold sound back until the first press, so this is called on each one. */
   wake() { if (this.ctx instanceof AudioContext && this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {}); }
+  /** Keeps the music going, unless it would not be heard anyway. */
+  score(tense: number) { if (this.on && this.ctx.state === 'running') this.music.tick(tense); }
   rest() { if (this.ctx instanceof AudioContext && this.ctx.state === 'running') void this.ctx.suspend().catch(() => {}); }
   close() { if (this.ctx instanceof AudioContext && this.ctx.state !== 'closed') void this.ctx.close().catch(() => {}); }
 

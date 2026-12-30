@@ -293,3 +293,4 @@ html, body { overscroll-behavior: none; } .stage { -webkit-user-select: none; -w
 .hurt { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; background: radial-gradient(75% 75% at 50% 50%, #0000 45%, #e2604acc); } .hurt.on { animation: hurt .7s ease-out; } @keyframes hurt { from { opacity: 1; } }
 .paused span { font: 500 26px/1.1 var(--display); } .heavyhand .debug { top: 84px; }
 @media (max-width: 720px) { .stones i { width: 20px; height: 26px; } .stones i:nth-child(even) { height: 22px; } .heavyhand .race-hint { bottom: 130px; } }
+.tune { margin-bottom: 18px; }

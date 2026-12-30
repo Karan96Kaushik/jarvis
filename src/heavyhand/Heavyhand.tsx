@@ -8,6 +8,7 @@ import { useStore } from '../store';
 import { loadBest, saveBest } from './best';
 import { CFG, Fight, type Happening } from './fight';
 import { Grip } from './grip';
+import { loadMusic, saveMusic, tension } from './music';
 import { Scene } from './scene';
 import { loadSound, saveSound, Sound } from './sound';
 
@@ -25,16 +26,17 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
   const [fight] = useState(() => { const f = new Fight(); f.best = loadBest(); return f; }), [grip] = useState(() => new Grip(fight, camera)), scene = useRef<Scene | null>(null);
   const [see, setSee] = useState(false), [failed, setFailed] = useState(false), [debugging, setDebugging] = useState(false), [down, setDown] = useState(false);
   const [help, setHelp] = useHelp(), [quality, setQuality] = useState<Quality>(loadQuality), [paused, setPaused] = useState(false); grip.still = help || paused;
-  const sound = useRef<Sound | null>(null), [loud, setLoud] = useState(loadSound), quiet = help || paused;
+  const sound = useRef<Sound | null>(null), [loud, setLoud] = useState(loadSound), [tune, setTune] = useState(loadMusic), quiet = help || paused;
 
   // Sound is a bonus: if the browser refuses it, the game carries on in silence.
   useEffect(() => {
-    let made: Sound; try { made = new Sound(new AudioContext(), loadSound()); } catch (e) { console.warn(e); return; }
+    let made: Sound; try { made = new Sound(new AudioContext(), loadSound(), loadMusic()); } catch (e) { console.warn(e); return; }
     sound.current = made; const wake = () => { if (!grip.still) made.wake(); }; wake(); addEventListener('pointerdown', wake); addEventListener('keydown', wake);
     return () => { removeEventListener('pointerdown', wake); removeEventListener('keydown', wake); sound.current = null; made.close(); };
   }, [grip]);
   useEffect(() => { if (quiet) sound.current?.rest(); else sound.current?.wake(); }, [quiet]);
   useEffect(() => { sound.current?.mute(loud); saveSound(loud); }, [loud]);
+  useEffect(() => { sound.current?.music.play(tune); saveMusic(tune); }, [tune]);
 
   useEffect(() => {
     const canvas = view.current!; let world: Scene;
@@ -49,7 +51,7 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
       if (camera && now - last < CAMERA_GAP) return; const gap = now - (last || now), dt = Math.min(gap / 1000, .1), began = performance.now(); last = now;
       // While paused the last picture simply stays up, and is drawn again only if the window changes.
       if (grip.still) { if (resized) { resized = false; world.frame(0, grip.read(0)); } shown = now; frames = spent = 0; return; }
-      const hands = grip.read(dt); fight.step(dt * world.tempo); if (debug.current) clock.begin(); world.frame(dt, hands); clock.end(); frames++; spent += performance.now() - began;
+      const hands = grip.read(dt); fight.step(dt * world.tempo); sound.current?.score(tension(fight)); if (debug.current) clock.begin(); world.frame(dt, hands); clock.end(); frames++; spent += performance.now() - began;
       if (now - told > 90) {
         told = now; text(count.current, String(fight.felled)); text(best.current, fight.best > 0 ? `felled, best ${fight.best}` : 'felled');
         [...hearts.current?.children ?? []].forEach((el, i) => el.toggleAttribute('data-lost', i >= fight.hearts)); hearts.current?.setAttribute('aria-label', `${fight.hearts} of ${CFG.hearts} stones left`);
@@ -58,7 +60,7 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
       }
       if (now - shown > 500) { const l = world.load(); if (debug.current) debug.current.textContent = `Picture   ${(frames / (now - shown) * 1000).toFixed(0)} fps, ${(spent / frames).toFixed(1)} ms of processor each\nGraphics  ${clock.text}\nDrawing   ${l.calls} calls, ${l.triangles.toLocaleString('en-GB')} triangles, sharpness ${l.ratio.toFixed(2)}, quality ${l.level}\nFight     ${fight.giants.length} giants, ${fight.things.length} things, ${l.bits} pieces`; shown = now; frames = spent = 0; }
     };
-    const key = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'p') setPaused((p) => !p); if (k === 'm') setLoud((on) => !on); if (k === 'i') setDebugging((on) => !on); };
+    const key = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'p') setPaused((p) => !p); if (k === 'm') setLoud((on) => !on); if (k === 'n') setTune((on) => !on); if (k === 'i') setDebugging((on) => !on); };
     const move = (e: PointerEvent) => { if (e.pointerType !== 'touch') grip.pointAt({ x: e.clientX, y: e.clientY }); }, away = () => grip.pointAt(null), resize = () => { world.resize(); resized = true; }, menu = (e: Event) => e.preventDefault(), leave = () => { saveBest(fight.best); if (document.hidden) setPaused(true); };
     addEventListener('keydown', key); addEventListener('resize', resize); addEventListener('pagehide', leave); document.addEventListener('visibilitychange', leave); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerleave', away); canvas.addEventListener('contextmenu', menu);
     return () => {
@@ -85,7 +87,9 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
       <p className="race-count"><span ref={count}>0</span><small ref={best}>felled</small></p>
       {down && !help && <section className="paused"><p>You are down</p><span>{`${fight.felled} felled, reached wave ${fight.wave}`}</span><button data-tap className="primary" onClick={() => { fight.reset(); setDown(false); }}>Get up again</button></section>}
       {paused && !help && <section className="paused"><p>Paused</p><button data-tap className="primary" onClick={() => setPaused(false)}>Carry on</button></section>}
-      {help && <Help game="heavyhand" onClose={() => setHelp(false)}><QualityChoice value={quality} onChange={(q) => { saveQuality(q); setQuality(q); }} /></Help>}
+      {help && <Help game="heavyhand" onClose={() => setHelp(false)}>
+        <div className="choice tune" role="group" aria-label="Music"><h3>Music</h3><div><button data-tap aria-pressed={tune} onClick={() => setTune(true)}>On</button><button data-tap aria-pressed={!tune} onClick={() => setTune(false)}>Off</button></div><p>{loud ? 'It follows the fight.' : 'All sound is muted at the moment.'}</p></div>
+        <QualityChoice value={quality} onChange={(q) => { saveQuality(q); setQuality(q); }} /></Help>}
     </>
   );
 }
