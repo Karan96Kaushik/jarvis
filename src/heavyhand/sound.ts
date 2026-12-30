@@ -3,7 +3,7 @@ import type { Happening, Kind } from './fight';
 /** Heavyhand's sounds. All of them are made here from noise and simple tones, so there are no recordings to download. */
 
 /** Values worth tuning. */
-const CFG = { loud: .8, trim: .75, sea: .07, wind: .025, hits: 2.2, throats: .3, most: 40, far: 70 };
+const CFG = { loud: .8, trim: .62, sea: .07, wind: .025, hits: 2.2, throats: .3, most: 40, far: 70 };
 const KEY = 'heavyhand.sound.v1';
 export function loadSound(): boolean { try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; } }
 export function saveSound(on: boolean) { try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* private window */ } }
