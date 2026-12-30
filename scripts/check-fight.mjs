@@ -1,6 +1,7 @@
 // Plays Heavyhand for a few minutes without a browser.
 import assert from 'node:assert/strict';
 import { CFG, Fight, KINDS, floor } from '../src/heavyhand/fight.ts';
+import { LEVELS } from '../src/heavyhand/levels.ts';
 
 const dice = (seed) => { for (let i = 0; i < 9; i++) seed = (seed * 16807) % 2147483647; return () => (seed = (seed * 16807) % 2147483647) / 2147483647; };
 const aim = (at) => { const x = at.x - CFG.eye.x, y = at.y - CFG.eye.y, z = at.z - CFG.eye.z, d = Math.hypot(x, y, z); return { x: x / d, y: y / d, z: z / d }; };
@@ -55,4 +56,24 @@ for (const z of [-20, -45, -80, -110]) {
   Object.assign(g, { x: 5, z, state: 'rest', t: -99, push: 0 }); f.take(); for (let i = 0; i < 40; i++) f.step(1 / 60); assert.ok(!f.take().some((e) => e.type === 'block'));   // standing still, so it cannot strike the limb out of your hand
   const hp = g.hp; f.throwIt('b', [aim({ x: g.x, y: floor(g.z) + g.h * .6, z: g.z })], .8); for (let i = 0; i < 200 && g.hp === hp; i++) f.step(1 / 60); assert.equal(hp - g.hp, 3);
 }
+// Every level can be won by a fair player, is lost by doing nothing, and stays won.
+const report = {};
+for (const [n, level] of LEVELS.entries()) {
+  let won = 0, time = 0, roars = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const random = dice(seed * 313 + n), f = new Fight(random); f.play(n); let cool = 0, i = 0;
+    for (; i < 420 * 60 && !f.over && !f.won; i++) {
+      f.step(1 / 60); cool -= 1 / 60; for (const e of f.take()) if (e.type === 'roar') roars++;
+      if (cool > 0) continue; const foe = f.things.find((t) => t.state === 'foe' && t.z > -35), near = f.giants.filter((g) => g.state !== 'fall').sort((a, b) => b.z - a.z)[0];
+      if (f.held('a')) { if (near || !f.begun) { const wild = random() < .25 ? 9 : 0; f.throwIt('a', [aim(near ? { x: near.x + wild, y: floor(near.z) + near.h * (.35 + random() * .55), z: near.z } : { x: 0, y: 0, z: -40 })], .7); cool = .6; } }
+      else { const t = foe ?? f.things.find((o) => o.state === 'walk' && o.z > -35) ?? f.things.filter((o) => o.state === 'rest')[Math.floor(random() * 9)]; if (t && f.grab('a', aim(t))) f.move('a', HOLD); cool = .6; }
+    }
+    if (!f.won) continue; won++; time += i / 60; const left = f.hearts; for (let k = 0; k < 900; k++) f.step(1 / 60);
+    assert.ok(f.won && !f.over && f.hearts === left && !f.giants.length, `${level.name} stays won`);
+  }
+  assert.ok(won >= 4, `${level.name} won ${won} of 12`); if (level.goal.kind === 'boss') assert.ok(roars >= won * 2, `${roars} roars`);
+  const lazy = new Fight(dice(5)); lazy.play(n); lazy.begun = true; for (let i = 0; i < 9000 && !lazy.over && !lazy.won; i++) lazy.step(1 / 30); assert.ok(lazy.over, `${level.name} is lost by doing nothing`);
+  report[level.name] = `${won}/12 won, ${Math.round(time / won)} s`;
+}
+console.log(report);
 console.log({ mostThings: most, wavesPerRun: +(waves / 16).toFixed(1) });

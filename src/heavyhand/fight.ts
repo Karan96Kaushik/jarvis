@@ -1,5 +1,7 @@
 /** Heavyhand's rules: what lies about, who is coming, and what happens when one meets the other. No screen code. */
 
+import { LEVELS, type Level } from './levels.ts';
+
 /** Values worth tuning. Distances are in roughly human metres; you are a giant whose eyes are twelve of them up. */
 export const CFG = {
   eye: { x: 0, y: 12, z: 0 }, gravity: 30, hearts: 5,
@@ -24,19 +26,20 @@ export type Thing = P3 & {
   /** `foe` is a rock on its way to you. `walk` is a pup on its feet. */
   state: 'rest' | 'held' | 'fly' | 'foe' | 'walk'; by: string; hit: number[]; bounced: number;
 };
-export type Breed = 'wader' | 'slinger' | 'elder' | 'reefback';
+export type Breed = 'wader' | 'slinger' | 'elder' | 'reefback' | 'fathom';
 export const BREEDS: Record<Breed, { h: number; hp: number; pace: number; worth: number }> = {
   wader: { h: 14, hp: 4, pace: 6.4, worth: 1 }, slinger: { h: 12.5, hp: 3, pace: 7, worth: 2 }, elder: { h: 25, hp: 16, pace: 4.4, worth: 5 },
   reefback: { h: 15.5, hp: 5, pace: 5.2, worth: 3 },
+  fathom: { h: 28, hp: 33, pace: 5, worth: 12 },
 };
 /** Knocks a reefback's coral plate can take before it breaks. Until then, blows to its body do nothing else. */
-export const PLATE = 3;
+export const PLATE = 3, BOSS_PLATE = 4;
 export type Giant = {
-  plate: number;
+  plate: number; /** Old Fathom fights in three parts, counting down. */ part?: number;
   id: number; breed: Breed; x: number; z: number; to: number; h: number; hp: number; stride: number; push: number; left: boolean; right: boolean; colour: number; age: number; flash: number;
   state: 'walk' | 'reel' | 'trip' | 'windup' | 'swing' | 'rest' | 'sling' | 'fall'; t: number;
 };
-export type Happening = P3 & { type: 'grab' | 'catch' | 'throw' | 'break' | 'land' | 'hit' | 'arm' | 'fell' | 'blast' | 'punch' | 'struck' | 'block' | 'step' | 'splash' | 'sling' | 'growl' | 'wave' | 'down' | 'crack'; kind?: Kind; size: number; zone?: Zone; giant?: number };
+export type Happening = P3 & { type: 'grab' | 'catch' | 'throw' | 'break' | 'land' | 'hit' | 'arm' | 'fell' | 'blast' | 'punch' | 'struck' | 'block' | 'step' | 'splash' | 'sling' | 'growl' | 'wave' | 'down' | 'crack' | 'roar' | 'won'; kind?: Kind; size: number; zone?: Zone; giant?: number };
 export type Zone = 'head' | 'body' | 'legs';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -50,11 +53,28 @@ export class Fight {
   begun = false;
   /** How much of the usual width there is to play in: 1 on a wide screen, less on an upright phone. */
   spread = 1;
+  /** The level being played, or null for the endless fight. */
+  level: Level | null = null; won = false; plates = 0; clock = 0;
   private events: Happening[] = []; private ids = 1; private queue: { breed: Breed | 'pup'; wait: number }[] = []; private calm = 1.5; private restock = 0; private punched = 0;
   private targets = new Map<string, P3>(); private random: () => number;
   constructor(random: () => number = Math.random) { this.random = random; this.reset(); }
 
+  play(level: number | null) { this.level = level === null ? null : LEVELS[level]; this.reset(); }
+  /** How far along the goal is, from what is needed: things done, or seconds held. */
+  get progress(): { done: number; of: number } {
+    const { level } = this, { goal } = level ?? {}; if (!level || !goal) return { done: 0, of: 0 };
+    return goal.kind === 'plates' ? { done: Math.min(goal.n, this.plates), of: goal.n } : goal.kind === 'hold' ? { done: Math.min(goal.n, this.clock), of: goal.n } : { done: Math.min(this.wave, level.waves.length), of: level.waves.length };
+  }
+  private quiet() { return !this.queue.length && !this.giants.some((g) => g.state !== 'fall') && !this.things.some((t) => t.kind === 'pup' && t.state === 'walk'); }
+  private judge(dt: number) {
+    const { level } = this; if (!level) return; if (level.goal.kind === 'hold') this.clock += dt;
+    const { done, of } = this.progress; if (done < of || ((level.goal.kind === 'fell' || level.goal.kind === 'boss') && !this.quiet())) return;
+    // Whoever is left goes down with the tide, and nothing in the air can hurt you any more.
+    this.won = true; this.queue = []; for (const g of this.giants) if (g.state !== 'fall') { g.state = 'fall'; g.t = 0; }
+    this.things = this.things.filter((t) => t.state !== 'foe' && !(t.kind === 'pup' && t.state === 'walk')); this.tell('won', { x: 0, y: 0, z: -40 });
+  }
   reset() {
+    this.won = false; this.plates = this.clock = 0;
     this.things = []; this.giants = []; this.queue = []; this.targets.clear(); this.events = []; this.hearts = CFG.hearts; this.felled = this.wave = 0; this.over = this.begun = false; this.calm = 1.5;
     for (const [kind, x, z] of [['house', -17, -31], ['house', -9, -36], ['house', 10, -35], ['house', 18, -30], ['house', 3, -39], ['boat', -22, -43], ['boat', 24, -42], ['bell', 0, -27], ['barrel', 7, -24], ['barrel', -8, -22],
       ['cart', 12, -21], ['bale', -13, -18], ['bale', -4, -16], ['tree', 17, -17], ['tree', -20, -20], ['boulder', 4, -14.5], ['boulder', -8.5, -13.5], ['boulder', 10.5, -14]] as [Kind, number, number][]) this.put(kind, x * this.spread, z);
@@ -123,13 +143,13 @@ export class Fight {
     for (const g of this.giants) { if (g.state === 'fall' || g.z < CFG.front - 13) continue; const { d, angle } = this.off(dir, { x: g.x, y: floor(g.z) + g.h * .62, z: g.z }), miss = angle - g.h * .3 / d; if (miss < least) { least = miss; near = g; } }
     if (!near) return false;
     this.punched = .42; const at = { x: near.x, y: Math.min(CFG.eye.y, floor(near.z) + near.h * .66), z: near.z + near.h * .2 };
-    this.tell('punch', at, 1, { giant: near.id }); this.wound(near, 1, at, 'body', 0); near.push = Math.min(near.push, near.breed === 'elder' ? -12 : -27); return true;
+    this.tell('punch', at, 1, { giant: near.id }); this.wound(near, 1, at, 'body', 0); near.push = Math.min(near.push, near.breed === 'elder' || near.breed === 'fathom' ? -12 : -27); return true;
   }
 
   step(dt: number) { for (let left = Math.min(dt, .25); left > 1e-6; left -= 1 / 60) this.tick(Math.min(left, 1 / 60)); }
   private tick(dt: number) {
     this.punched -= dt;
-    if (!this.over && this.begun) this.waves(dt);
+    if (!this.over && this.begun && !this.won) { this.waves(dt); this.judge(dt); }
     for (const g of this.giants) this.walk(g, dt);
     this.giants = this.giants.filter((g) => !(g.state === 'fall' && g.t > 3.2));
     for (const t of [...this.things]) this.carry(t, dt);
@@ -146,12 +166,16 @@ export class Fight {
     }
   }
   private waves(dt: number) {
-    if (!this.queue.length && !this.giants.some((g) => g.state !== 'fall') && !this.things.some((t) => t.kind === 'pup' && t.state === 'walk')) {
+    if (this.quiet()) {
+      const { level } = this, last = level && (level.goal.kind === 'fell' || level.goal.kind === 'boss') && this.wave >= level.waves.length; if (last) return;
       if ((this.calm -= dt) > 0) return;
       const n = ++this.wave, add = (breed: Breed | 'pup', count: number, wait: number) => { for (let i = 0; i < count; i++) this.queue.push({ breed, wait }); }; this.calm = 3.5;
       if (n > 1) { this.hearts = Math.min(CFG.hearts, this.hearts + 1); this.grow('house'); this.grow('house'); }
+      if (level) { for (const [breed, count] of level.waves[(n - 1) % level.waves.length]) add(breed, count, breed === 'pup' ? 1.4 : level.goal.kind === 'hold' ? 2.6 : 3.6); if (level.goal.kind === 'hold') this.calm = 1.5; }
+      else {
       if (n % 4 === 0) add('elder', Math.floor(n / 8) + 1, 2);
       add('wader', 1 + Math.ceil(n * .7), Math.max(1.8, 5 - n * .35)); if (n > 1) add('pup', 1 + Math.floor(n * .8), Math.max(.7, 2.2 - n * .15)); if (n > 2) add('slinger', Math.ceil((n - 2) * .6), Math.max(2, 4.5 - n * .3)); if (n > 2) add('reefback', Math.ceil((n - 2) * .4), Math.max(2.4, 5 - n * .3));
+      }
       const [first, ...others] = this.queue; others.sort(() => this.random() - .5); this.queue = [{ ...first, wait: .4 }, ...others]; this.tell('wave', { x: 0, y: 0, z: CFG.spawn }, n); return;
     }
     const next = this.queue[0]; if (!next || (next.wait -= dt) > 0 || this.giants.length > 7) return;
@@ -160,7 +184,7 @@ export class Fight {
     const { h, hp } = BREEDS[next.breed];
     // Heads for a gap between those already here, so they do not stand inside each other.
     const lanes = [-15, 0, 15, -7.5, 7.5].map((x) => x * this.spread), used = (lane: number) => this.giants.reduce((s, g) => s + Math.max(0, 9 - Math.abs(g.to - lane)), 0) + this.random();
-    this.giants.push({ plate: next.breed === 'reefback' ? PLATE : 0, id: this.ids++, breed: next.breed, x, z: CFG.spawn, to: next.breed === 'elder' ? 0 : lanes.reduce((a, b) => (used(b) < used(a) ? b : a)), h: h * (.93 + this.random() * .14), hp, stride: this.random() * 6, push: 0, left: true, right: true, colour: Math.floor(this.random() * 4), age: 0, flash: 0, state: 'walk', t: 0 });
+    this.giants.push({ plate: next.breed === 'reefback' ? PLATE : next.breed === 'fathom' ? BOSS_PLATE : 0, part: 3, id: this.ids++, breed: next.breed, x, z: CFG.spawn, to: next.breed === 'elder' || next.breed === 'fathom' ? 0 : lanes.reduce((a, b) => (used(b) < used(a) ? b : a)), h: h * (.93 + this.random() * .14), hp, stride: this.random() * 6, push: 0, left: true, right: true, colour: Math.floor(this.random() * 4), age: 0, flash: 0, state: 'walk', t: 0 });
   }
 
   private walk(g: Giant, dt: number) {
@@ -170,12 +194,13 @@ export class Fight {
     if (g.state === 'walk') {
       const before = Math.floor(g.stride / Math.PI), quick = pace * (g.z < CFG.shore ? 1.55 : 1); g.stride += dt * quick / g.h * 5.2; g.z += quick * dt; g.x += clamp(g.to - g.x, -1, 1) * dt * quick * .42;
       if (Math.floor(g.stride / Math.PI) !== before) this.tell(g.z < CFG.shore - 7 ? 'splash' : 'step', { x: g.x, y: Math.max(SEA, floor(g.z)), z: g.z + 1 }, g.h / 14);
-      if (g.breed === 'slinger' && g.z > -60 && (g.left || g.right)) go('sling'); else if (g.z > stop) go('windup');
+      if (g.breed === 'slinger' && g.z > -60 && (g.left || g.right)) go('sling'); else if (g.breed === 'fathom' && g.part! > 1 && g.z > -52 && (g.left || g.right)) go('sling'); else if (g.z > stop) go('windup');
     } else if (g.state === 'reel' ? g.t > .75 : g.state === 'trip' ? g.t > 2.1 : g.state === 'rest' ? g.t > CFG.rest : false) go(g.z > stop - 1 ? 'windup' : 'walk');
     else if (g.state === 'windup' && g.t > CFG.windup) { go('swing'); this.strike(g); }
     else if (g.state === 'swing' && g.t > .5) go('rest');
     else if (g.state === 'sling') {
-      if (!g.left && !g.right) { go('walk'); g.z = Math.max(g.z, -59.9); g.breed = 'wader'; }
+      if (g.breed === 'fathom' && ((!g.left && !g.right) || g.part === 1)) go('walk');   // comes for you in person
+      else if (!g.left && !g.right) { go('walk'); g.z = Math.max(g.z, -59.9); g.breed = 'wader'; }
       else if (g.t > 3.6) { g.t = 0; }
       else if (g.t > 1.9 && g.t - dt <= 1.9) {
         const side = g.right ? 1 : -1, t = this.put('rock', g.x + side * g.h * .3, g.z + 2, floor(g.z) + g.h * 1.02), time = 2.1, { eye } = CFG;
@@ -185,6 +210,7 @@ export class Fight {
   }
   /** A blow lands on you, unless something you are holding takes it instead. */
   private strike(from: P3 | Giant) {
+    if (this.won) return;
     const shield = this.things.find((t) => t.state === 'held');
     if (shield) { this.tell('block', shield, 1); this.smash(shield); if ('hp' in from) { from.state = 'reel'; from.t = 0; from.push = -22; } return; }
     this.hearts--; this.tell('struck', { x: from.x, y: 11, z: -6 }, 1);
@@ -194,18 +220,23 @@ export class Fight {
     if (g.state === 'fall') return;
     if (zone === 'body' && g.plate > 0) {
       g.plate = Math.max(0, g.plate - hurt); g.flash = 1; g.push = Math.min(g.push, -hurt * 3); this.tell('crack', at, g.plate ? 1 : 2, { giant: g.id });
-      if (!g.plate) { g.state = 'reel'; g.t = -.6; } return;
+      if (!g.plate) { this.plates++; g.state = 'reel'; g.t = -.6; } return;
     }
     g.hp -= hurt; g.flash = 1; this.tell('hit', at, hurt, { zone, giant: g.id });
     if (g.hp <= 0) { g.state = 'fall'; g.t = 0; g.push = -9; this.felled += BREEDS[g.breed].worth; this.best = Math.max(this.best, this.felled); this.tell('fell', { x: g.x, y: floor(g.z) + g.h * .5, z: g.z }, g.h / 14, { giant: g.id }); return; }
+    if (g.breed === 'fathom' && g.part! > Math.ceil(g.hp / BREEDS.fathom.hp * 3)) {
+      // Each third lost, it grows a new plate and calls for help.
+      g.part = Math.ceil(g.hp / BREEDS.fathom.hp * 3); g.plate = BOSS_PLATE; g.state = 'reel'; g.t = -1.2; g.push = -16;
+      this.queue.push({ breed: 'pup', wait: 1 }, { breed: 'pup', wait: .8 }, { breed: g.part > 1 ? 'wader' : 'slinger', wait: 2 }); this.tell('roar', { x: g.x, y: floor(g.z) + g.h * .8, z: g.z }, 2, { giant: g.id }); return;
+    }
     // The largest ones shrug off light blows.
-    if (g.breed === 'elder' && hurt < 3 && !stun) return;
+    if ((g.breed === 'elder' || g.breed === 'fathom') && hurt < 3 && !stun) return;
     g.state = zone === 'legs' ? 'trip' : 'reel'; g.t = -stun; g.push = Math.min(g.push, -hurt * 5);
   }
   /** A lost arm tumbles to within your reach, so it can be thrown back. */
   private tear(g: Giant, side: number) {
     const t = this.put('limb', g.x + side * g.h * .27, g.z + 1, floor(g.z) + g.h * .6), time = 1.7, x = clamp(t.x, -16 * this.spread, 16 * this.spread), z = -30;
-    t.state = 'fly'; t.spin = 5; t.colour = g.breed === 'elder' ? 4 : g.colour; t.hit = this.giants.map((o) => o.id); t.vx = (x - t.x) / time; t.vz = (z - t.z) / time; t.vy = (1 - t.y) / time + CFG.gravity * time / 2;
+    t.state = 'fly'; t.spin = 5; t.colour = g.breed === 'elder' ? 4 : g.breed === 'fathom' ? 5 : g.colour; t.hit = this.giants.map((o) => o.id); t.vx = (x - t.x) / time; t.vz = (z - t.z) / time; t.vy = (1 - t.y) / time + CFG.gravity * time / 2;
   }
   private smash(t: Thing, counts = true) {
     if (!this.things.includes(t)) return;

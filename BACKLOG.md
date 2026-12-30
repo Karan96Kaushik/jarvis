@@ -37,7 +37,8 @@ Next: drive it with a real camera, then tune the values at the top of `pilot.ts`
 | Part | Done | Could come next |
 | --- | --- | --- |
 | Throwing | Rocks, trees, carts, boats, houses, bells, exploding barrels, small giants, giants' own arms; catching, blocking, punching | Two-handed lifts |
-| Giants | Waders, slingers that throw back, elders, reefbacks with a plate to break, wounds that show, waves | More kinds, levels with an ending |
+| Giants | Waders, slingers that throw back, elders, reefbacks with a plate to break, wounds that show, waves | More kinds |
+| Levels | Four places with their own goals, a boss in three stages, an ending, saved progress, an endless fight | Different layouts for each place, more levels, difficulty settings |
 | AR | Giants in your room over a laptop webcam, shadows on the floor, light matched to the room, people in front of distant giants | Finding the real floor, furniture in front of giants, headsets |
 | Sound | Footsteps, throws, a break for each material, the bell, giants' voices, sea and wind, music that follows the fight | A volume setting |
 

@@ -98,6 +98,8 @@ export class Sound {
       case 'growl': this.voice(to, 78 / size, 115 / size, .85, .75); break;
       // A shell horn over the water, a little higher as the waves go on.
       case 'wave': { const low = Math.min(150, 104 + size * 4); this.voice(to, low, low, 1.1, 1); this.voice(to, low * 1.5, low * 1.5, 1, .8, .6); break; }
+      case 'roar': this.voice(to, 52, 34, 2.2, 1); this.voice(to, 79, 48, 1.9, .8, .1); this.hiss(to, { from: 900, to: 90, long: 1.8, loud: .7, attack: .2 }); break;
+      case 'won': [147, 220, 294, 370].forEach((f, i) => this.voice(to, f, f, 1.6, .6, i * .22)); break;
       case 'down': this.tone(to, { from: 74, to: 24, long: 1.6, loud: 1 }); this.hiss(to, { from: 600, to: 60, long: 1.5, loud: .7 }); this.crumble(to, 9, 600, .5); break;
     }
   }

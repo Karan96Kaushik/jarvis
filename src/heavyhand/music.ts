@@ -16,8 +16,8 @@ const DRUM = [[0, 9], [0, 3, 6, 9, 11], [0, 2, 3, 6, 8, 9, 11]], TICK = [[], [4,
 
 /** How tense things are: 0 between waves, about 1 in a fight, 2 with an elder on its feet. */
 export function tension(f: Fight): number {
-  if (f.over || !f.begun) return 0;
-  const up = f.giants.filter((g) => g.state !== 'fall'); if (up.some((g) => g.breed === 'elder')) return 2;
+  if (f.over || f.won || !f.begun) return 0;
+  const up = f.giants.filter((g) => g.state !== 'fall'); if (up.some((g) => g.breed === 'elder' || g.breed === 'fathom')) return 2;
   const near = Math.max(-130, ...up.map((g) => g.z)), pups = f.things.some((t) => t.kind === 'pup' && t.state === 'walk') ? .5 : 0;
   return up.length ? Math.min(1.5, .55 + (near + 130) / 160 + up.length * .06 + (f.hearts < 2 ? .3 : 0)) : pups;
 }
