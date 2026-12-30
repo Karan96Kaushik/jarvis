@@ -62,7 +62,7 @@ export class Scene implements Eye {
   /** Shows the camera picture where the sky would be. */
   set clear(on: boolean) { this.dome.visible = !on; }
   get tempo() { return this.slowed > 0 ? .3 : 1; }
-  resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.lens.level = this.level; this.lens.resize(this.gl.domElement.width, this.gl.domElement.height); this.camera.aspect = w / h; this.camera.fov = w < h ? 72 : CFG.fov; this.camera.updateProjectionMatrix(); }
+  resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.lens.level = this.level; this.lens.resize(this.gl.domElement.width, this.gl.domElement.height); this.camera.aspect = w / h; this.camera.fov = w < h ? 72 : CFG.fov; this.camera.updateProjectionMatrix(); this.fight.fit(Math.tan(this.camera.fov * Math.PI / 360) * w / h); }
 
   ray(at: Pt): P3 { V.set(at.x / innerWidth * 2 - 1, 1 - at.y / innerHeight * 2, .5).unproject(this.camera).sub(this.camera.position).normalize(); return { x: V.x, y: V.y, z: V.z }; }
   /** A place in front of you, `deep` units along the way you face. */

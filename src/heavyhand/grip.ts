@@ -8,6 +8,8 @@ const CFG = {
   memory: 220,     // ms of movement looked at when a hand opens. The fastest moment counts, because hands slow down as they open
   toss: .55,       // slower than this sets the thing down instead of throwing it
   full: 3.6,       // a flick this fast throws as hard as possible
+  slip: 170,       // ms a hand may seem to open before it really lets go. A flick still throws at once
+  slipLost: 320,   // the same, when the hand has gone from view
   lost: 1,         // tracking often fails during a fast throw, so above this speed a lost hand counts as a throw
 };
 /** Works out where the screen points, supplied by the scene. */
@@ -21,6 +23,8 @@ export class Grip implements Handler {
   /** Runs when a punch is thrown, landed or not, so the hand can lunge. */
   onPunch?: (side: -1 | 1) => void;
   eye: Eye | null = null; still = false; flung = 0;
+  /** Hands that seem to have opened, and when to believe it. */
+  private slipping = new Map<string, number>();
   private trails = new Map<string, { t: number; x: number; y: number }[]>(); private closed = new Set<string>(); private seen: Hand[] = []; private mouse: Pt | null = null; private shut = new Map<string, number>();
   private fight: Fight; private camera: boolean;
   constructor(fight: Fight, camera: boolean) { this.fight = fight; this.camera = camera; }
@@ -28,6 +32,7 @@ export class Grip implements Handler {
   private note(id: string, at: Pt) { const now = performance.now(), list = this.trails.get(id) ?? []; list.push({ t: now, ...at }); while (list.length > 2 && now - list[0].t > CFG.memory) list.shift(); this.trails.set(id, list); }
   grab(id: string, at: Pt, el: Element | null) {
     if (!this.eye || this.still || !el?.closest('.heavyhand-view')) return false;
+    if (this.slipping.delete(id) && this.fight.held(id)) { this.trails.set(id, []); this.note(id, at); return true; }   // it never really let go
     this.trails.set(id, []); this.note(id, at); const dir = this.eye.ray(at);
     if (!this.fight.grab(id, dir)) { this.fight.punch(dir); this.onPunch?.(this.side(id, at)); }
     return true;
@@ -41,7 +46,7 @@ export class Grip implements Handler {
       const a = list[i], b = list[j], dt = (b.t - a.t) / 1000; if (dt < .03 || now - a.t > CFG.memory + 60) continue;
       const x = (b.x - a.x) / dt, y = (b.y - a.y) / dt, v = Math.hypot(x, y) / innerHeight; if (v > most) { most = v; vx = x; vy = y; }
     }
-    if (this.still || most < (lost ? CFG.lost : CFG.toss)) { this.fight.letGo(id); return; }
+    if (this.still || most < (lost ? CFG.lost : CFG.toss)) { if (id.startsWith('hand') && !this.still) this.slipping.set(id, now + (lost ? CFG.slipLost : CFG.slip)); else this.fight.letGo(id); return; }
     // Aims where the hand was going as well as where it opened, since nobody lets go at exactly the right moment.
     const dirs = [0, .04, .08, .13, .18, -.04, -.08].map((s) => this.eye!.ray({ x: at.x + vx * s, y: at.y + vy * s }));
     if (this.fight.throwIt(id, dirs, clamp((most - CFG.toss) / (CFG.full - CFG.toss), 0, 1))) this.flung++;
@@ -59,6 +64,7 @@ export class Grip implements Handler {
   /** Moves what is held, and says what to draw for each hand. */
   read(dt: number): Shown[] {
     const { eye, fight } = this, out: Shown[] = []; if (!eye) return out;
+    const now = performance.now(); for (const [id, end] of this.slipping) if (now > end) { this.slipping.delete(id); fight.letGo(id); }
     const where = new Map<string, Pt>();
     for (const h of this.seen) where.set(`hand${h.id}`, h.cursor);
     for (const [id, list] of this.trails) if (!id.startsWith('hand') && list.length) where.set(id, list[list.length - 1]);

@@ -43,6 +43,8 @@ export class Fight {
   things: Thing[] = []; giants: Giant[] = []; hearts = CFG.hearts; felled = 0; best = 0; wave = 0; over = false;
   /** Nobody comes until something has been picked up, so there is time to practise. */
   begun = false;
+  /** How much of the usual width there is to play in: 1 on a wide screen, less on an upright phone. */
+  spread = 1;
   private events: Happening[] = []; private ids = 1; private queue: { breed: Breed | 'pup'; wait: number }[] = []; private calm = 1.5; private restock = 0; private punched = 0;
   private targets = new Map<string, P3>(); private random: () => number;
   constructor(random: () => number = Math.random) { this.random = random; this.reset(); }
@@ -50,7 +52,12 @@ export class Fight {
   reset() {
     this.things = []; this.giants = []; this.queue = []; this.targets.clear(); this.events = []; this.hearts = CFG.hearts; this.felled = this.wave = 0; this.over = this.begun = false; this.calm = 1.5;
     for (const [kind, x, z] of [['house', -17, -31], ['house', -9, -36], ['house', 10, -35], ['house', 18, -30], ['house', 3, -39], ['boat', -22, -43], ['boat', 24, -42], ['bell', 0, -27], ['barrel', 7, -24], ['barrel', -8, -22],
-      ['cart', 12, -21], ['bale', -13, -18], ['bale', -4, -16], ['tree', 17, -17], ['tree', -20, -20], ['boulder', 4, -14.5], ['boulder', -8.5, -13.5], ['boulder', 10.5, -14]] as [Kind, number, number][]) this.put(kind, x, z);
+      ['cart', 12, -21], ['bale', -13, -18], ['bale', -4, -16], ['tree', 17, -17], ['tree', -20, -20], ['boulder', 4, -14.5], ['boulder', -8.5, -13.5], ['boulder', 10.5, -14]] as [Kind, number, number][]) this.put(kind, x * this.spread, z);
+  }
+  /** Draws everything in towards the middle when the view is narrow. `half` is how far you see to one side, per unit of distance. */
+  fit(half: number) {
+    const spread = clamp(half / .95, .4, 1), k = spread / this.spread; this.spread = spread; if (Math.abs(k - 1) < .01) return;
+    for (const t of this.things) if (t.state === 'rest' || t.state === 'walk') t.x *= k; for (const g of this.giants) { g.x *= k; g.to *= k; }
   }
   take() { const e = this.events; this.events = []; return e; }
   private tell(type: Happening['type'], at: P3, size = 1, more: Partial<Happening> = {}) { this.events.push({ type, x: at.x, y: at.y, z: at.z, size, ...more }); }
@@ -129,7 +136,7 @@ export class Fight {
   private grow(kind?: Kind) {
     const r = this.random, k = kind ?? (['boulder', 'boulder', 'boulder', 'tree', 'bale', 'cart', 'barrel', 'boat', 'bell'] as Kind[])[Math.floor(r() * 9)];
     for (let i = 0; i < 12; i++) {
-      const z = k === 'house' ? -29 - r() * 10 : k === 'boat' ? -40 - r() * 3 : -13.5 - r() * 20, x = (r() - .5) * 2 * Math.min(24, 4 - z * .62);
+      const z = k === 'house' ? -29 - r() * 10 : k === 'boat' ? -40 - r() * 3 : -13.5 - r() * 20, x = (r() - .5) * 2 * Math.min(24, 4 - z * .62) * this.spread;
       if (this.things.every((t) => t.state !== 'rest' || Math.hypot(t.x - x, t.z - z) > KINDS[t.kind].r + KINDS[k].r + .5)) { const t = this.put(k, x, z, -KINDS[k].r); t.age = 0; return; }
     }
   }
@@ -143,11 +150,11 @@ export class Fight {
       const [first, ...others] = this.queue; others.sort(() => this.random() - .5); this.queue = [{ ...first, wait: .4 }, ...others]; this.tell('wave', { x: 0, y: 0, z: CFG.spawn }, n); return;
     }
     const next = this.queue[0]; if (!next || (next.wait -= dt) > 0 || this.giants.length > 7) return;
-    this.queue.shift(); const x = (this.random() - .5) * 76;
+    this.queue.shift(); const x = (this.random() - .5) * 76 * this.spread;
     if (next.breed === 'pup') { const p = this.put('pup', x * .8, CFG.shore - 34); p.state = 'walk'; p.y = floor(p.z) + 1.5; return; }
     const { h, hp } = BREEDS[next.breed];
     // Heads for a gap between those already here, so they do not stand inside each other.
-    const lanes = [-15, 0, 15, -7.5, 7.5], used = (lane: number) => this.giants.reduce((s, g) => s + Math.max(0, 9 - Math.abs(g.to - lane)), 0) + this.random();
+    const lanes = [-15, 0, 15, -7.5, 7.5].map((x) => x * this.spread), used = (lane: number) => this.giants.reduce((s, g) => s + Math.max(0, 9 - Math.abs(g.to - lane)), 0) + this.random();
     this.giants.push({ id: this.ids++, breed: next.breed, x, z: CFG.spawn, to: next.breed === 'elder' ? 0 : lanes.reduce((a, b) => (used(b) < used(a) ? b : a)), h: h * (.93 + this.random() * .14), hp, stride: this.random() * 6, push: 0, left: true, right: true, colour: Math.floor(this.random() * 4), age: 0, flash: 0, state: 'walk', t: 0 });
   }
 
@@ -186,10 +193,10 @@ export class Fight {
     if (g.breed === 'elder' && hurt < 3 && !stun) return;
     g.state = zone === 'legs' ? 'trip' : 'reel'; g.t = -stun; g.push = Math.min(g.push, -hurt * 5);
   }
-  private smash(t: Thing) {
+  private smash(t: Thing, counts = true) {
     if (!this.things.includes(t)) return;
     const { r, blast } = KINDS[t.kind]; this.things = this.things.filter((o) => o !== t); this.tell('break', t, r, { kind: t.kind });
-    if (t.kind === 'pup') { this.felled++; this.best = Math.max(this.best, this.felled); }
+    if (t.kind === 'pup' && counts) { this.felled++; this.best = Math.max(this.best, this.felled); }
     if (!blast) return;
     this.tell('blast', t, blast);
     for (const g of this.giants) { const y = clamp(t.y, floor(g.z), floor(g.z) + g.h); if (Math.hypot(g.x - t.x, y - t.y, g.z - t.z) < blast + g.h * .15) this.wound(g, 2, { x: g.x, y, z: g.z + 1 }, 'body', .4); }
@@ -203,7 +210,7 @@ export class Fight {
     if (t.state === 'held') { const to = this.targets.get(t.by); if (to) { const k = 1 - Math.exp(-dt * 17); t.x += (to.x - t.x) * k; t.y += (to.y - t.y) * k; t.z += (to.z - t.z) * k; } t.tumble *= Math.exp(-dt * 6); return; }
     if (t.state === 'walk') {
       t.z += 9 * dt; t.x += clamp(t.x * .25 - t.x, -1, 1) * dt * 3; t.y = floor(t.z) + r + Math.abs(Math.sin(t.age * 7)) * .9;
-      if (!this.over && t.z > -7) { this.strike(t); this.smash(t); if (this.felled) this.felled--; }   // getting through does not count for you
+      if (!this.over && t.z > -7) { this.strike(t); this.smash(t, false); }   // getting through does not count for you
       return;
     }
     t.vy -= gravity * dt; t.x += t.vx * dt; t.y += t.vy * dt; t.z += t.vz * dt; t.tumble += t.spin * dt;

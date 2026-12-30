@@ -32,6 +32,11 @@ const idle = new Fight(dice(4)); idle.step(.2); for (let i = 0; i < 1200; i++) i
 idle.grab('a', aim(idle.things[0])); idle.letGo('a'); for (let i = 0; i < 6000 && !idle.over; i++) idle.step(1 / 30); assert.ok(idle.over);
 idle.reset(); assert.ok(!idle.over && idle.hearts === CFG.hearts && !idle.giants.length);
 
+// A small giant that gets past you costs a stone, and counts towards neither the score nor the best.
+const late = new Fight(dice(3)); late.begun = true; late.calm = 1e9; late.put('pup', 0, -9).state = 'walk'; for (let i = 0; i < 60; i++) late.step(1 / 60); assert.deepEqual([late.hearts, late.felled, late.best], [CFG.hearts - 1, 0, 0]);
+// On an upright phone everything is within view, and widening the window puts it back.
+const slim = new Fight(dice(3)), wide = slim.things.map((t) => t.x); slim.fit(.42); for (const t of slim.things) assert.ok(Math.abs(t.x / t.z) < .46, t.kind); slim.fit(1.2); slim.things.forEach((t, i) => assert.ok(Math.abs(t.x - wide[i]) < .001));
+
 // A throw at a giant gets there at any distance and strength, and a head hit counts double.
 const target = (z, kind = 'boulder') => { const f = new Fight(dice(7)); f.things = f.things.filter((t) => t.kind === kind).slice(0, 1); f.grab('a', aim(f.things[0])); f.move('a', HOLD); for (let i = 0; i < 40; i++) f.step(1 / 60);
   f.giants.push({ id: 999, breed: 'wader', x: 5, z, to: 5, h: 14, hp: 40, stride: 0, push: 0, left: true, right: true, colour: 0, age: 0, flash: 0, state: 'rest', t: -99 }); return f; };
