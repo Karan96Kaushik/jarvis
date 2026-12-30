@@ -28,9 +28,9 @@ export const CONTROLS: Record<Game, { hands: Rows; mouse?: Rows; touch?: Rows; k
     keys: [['Left, right', 'Steer (or A, D)'], ['Up, down', 'Climb, in the ship'], ['Space', 'Boost'], ['C', 'Car or ship'], ['P', 'Pause'], ['I', 'Speed figures']],
   },
   heavyhand: {
-    hands: [['Pinch', 'Grab an object'], ['Flick and open', 'Throw at the nape'], ['Pinch a boulder', 'Catch Beast pitch'], ['Make a fist', 'Hardened Punch']],
-    mouse: [['Press and hold', 'Grab an object'], ['Flick and let go', 'Throw at the nape'], ['Press on a boulder', 'Catch Beast pitch'], ['Click a close Titan', 'Hardened Punch']],
-    touch: [['Hold a finger', 'Grab an object'], ['Flick and let go', 'Throw at the nape'], ['Touch a boulder', 'Catch Beast pitch'], ['Tap a close Titan', 'Hardened Punch']],
+    hands: [['Pinch', 'Grab an object'], ['Flick and open', 'Throw at the nape'], ['Pinch a boulder', 'Catch Beast pitch'], ['Make a fist', 'Hardened Punch'], ['Punch on the white ring', 'Counter a blow']],
+    mouse: [['Press and hold', 'Grab an object'], ['Flick and let go', 'Throw at the nape'], ['Press on a boulder', 'Catch Beast pitch'], ['Click a close Titan', 'Hardened Punch'], ['Punch on the white ring', 'Counter a blow']],
+    touch: [['Hold a finger', 'Grab an object'], ['Flick and let go', 'Throw at the nape'], ['Touch a boulder', 'Catch Beast pitch'], ['Tap a close Titan', 'Hardened Punch'], ['Punch on the white ring', 'Counter a blow']],
     keys: [['P', 'Pause'], ['M', 'Sound on or off'], ['N', 'Music on or off'], ['V', 'AR or district, with a camera'], ['I', 'Speed figures']],
   },
 };

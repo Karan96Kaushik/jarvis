@@ -28,14 +28,20 @@ const TOLD: Partial<Record<Happening['type'], string>> = {
   struck: 'Direct hit!',
   arm: 'Arm severed — throw it back!',
   roar: 'Colossal Steam Blast!',
+  transform: 'Attack Titan!',
+  regen: 'Titan regenerating!',
   won: 'The breach holds!',
+  counter: 'Counter!',
+  fury: 'Fury! Double damage',
+  sprint: 'Sprinter! Hit it to break its stride',
 };
+const SHIFTER: Record<string, string> = { female: 'Female Titan', armored: 'Armored Titan', beast: 'Beast Titan', colossal: 'Colossal Titan', aberrant: 'Aberrant' };
 
 const clock_ = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export default function Heavyhand({ onExit }: { onExit: () => void }) {
   const camera = useStore((s) => s.source) === 'camera', how = camera ? HOW.camera : TOUCH ? HOW.touch : HOW.mouse;
-  const view = useRef<HTMLCanvasElement>(null), count = useRef<HTMLSpanElement>(null), best = useRef<HTMLElement>(null), hint = useRef<HTMLParagraphElement>(null), shout = useRef<HTMLParagraphElement>(null), hearts = useRef<HTMLDivElement>(null), hurt = useRef<HTMLDivElement>(null), debug = useRef<HTMLPreElement>(null);
+  const view = useRef<HTMLCanvasElement>(null), count = useRef<HTMLSpanElement>(null), best = useRef<HTMLElement>(null), hint = useRef<HTMLParagraphElement>(null), shout = useRef<HTMLParagraphElement>(null), hearts = useRef<HTMLDivElement>(null), hurt = useRef<HTMLDivElement>(null), fury = useRef<HTMLDivElement>(null), chain = useRef<HTMLParagraphElement>(null), debug = useRef<HTMLPreElement>(null);
   const [fight] = useState(() => { const f = new Fight(); f.best = loadBest(); return f; }), [grip] = useState(() => new Grip(fight, camera)), scene = useRef<Scene | null>(null);
   const [see, setSee] = useState(camera), [among, setAmong] = useState(loadPeople), [failed, setFailed] = useState(false), [debugging, setDebugging] = useState(false), [down, setDown] = useState(false);
   /** The battle chosen, null for endless defence. `choosing` shows the campaign list, `cleared` the result. */
@@ -66,14 +72,16 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
     const show = world.show.bind(world);
     world.show = (e) => {
       show(e); sound.current?.play(e);
+      const breed = e.giant ? fight.giants.find((g) => g.id === e.giant)?.breed : undefined;
       const t = e.type === 'wave' ? `Wave ${e.size}`
-        : e.type === 'bolt' ? (e.size > 1.5 ? 'Colossal Titan!' : 'Titan Shifter!')
+        : e.type === 'bolt' ? `${(breed && SHIFTER[breed]) || (e.size > 1.5 ? 'Colossal Titan' : 'Titan Shifter')}!`
+        : e.type === 'fell' && breed && SHIFTER[breed] ? `${SHIFTER[breed]} slain!`
         : e.type === 'fell' && e.size > 1.9 ? 'Colossal Titan slain!'
         : e.type === 'fell' && e.size > 1.35 ? 'Aberrant slain!'
-        : e.type === 'crack' ? (e.size > 1 ? 'Armour shattered!' : 'Armour held — aim for the nape or legs')
+        : e.type === 'crack' ? (e.size > 2 ? 'Thunder Spear — armour shattered!' : e.size > 1 ? 'Armour shattered!' : 'Armour held — aim for the nape or use a Thunder Spear')
         : e.type === 'hit' && e.zone === 'nape' ? 'Nape strike!'
         : TOLD[e.type];
-      if (t && !fight.over) say(t, e.type === 'wave' || e.type === 'bolt' ? 1900 : 950);
+      if (t && !fight.over) say(t, e.type === 'wave' || e.type === 'bolt' || e.type === 'transform' || e.type === 'fury' || e.type === 'sprint' ? 1900 : 1050);
       if (e.type === 'struck' && hurt.current) { hurt.current.classList.remove('on'); void hurt.current.offsetWidth; hurt.current.classList.add('on'); }
       if (e.type === 'down') { saveBest(fight.best); setDown(true); until = 0; }
       if (e.type === 'won') { const n = LEVELS.indexOf(fight.level!) + 1; saveBest(fight.best); saveWon(n); setWon(loadWon()); wonAt = performance.now(); }
@@ -90,6 +98,8 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
         text(count.current, !goal ? String(fight.felled) : goal.kind === 'hold' ? clock_(Math.ceil(of - done)) : `${done}/${of}`);
         text(best.current, !goal ? (fight.best > 0 ? `Titans slain, best ${fight.best}` : 'Titans slain') : goal.kind === 'hold' ? 'left to hold' : goal.kind === 'plates' ? 'armour plates' : 'waves');
         [...hearts.current?.children ?? []].forEach((el, i) => el.toggleAttribute('data-lost', i >= fight.hearts)); hearts.current?.setAttribute('aria-label', `${fight.hearts} of ${CFG.hearts} Titan stamina left`);
+        if (fury.current) { fury.current.style.setProperty('--full', fight.fury.toFixed(3)); fury.current.toggleAttribute('data-on', fight.raging > 0); fury.current.setAttribute('aria-valuenow', String(Math.round(fight.fury * 100))); }
+        if (chain.current) { text(chain.current, fight.chain > 1 ? `${fight.chain} hits` : ''); }
         if (shout.current) shout.current.style.opacity = now < until ? '1' : '0';
         if (hint.current) { text(hint.current, fight.begun && fight.level && grip.flung > 1 ? fight.level.task : how[fight.begun ? 1 : 0]); hint.current.style.opacity = grip.flung > (fight.level ? 6 : 3) || fight.over || fight.won ? '0' : '1'; }
       }
@@ -119,15 +129,18 @@ export default function Heavyhand({ onExit }: { onExit: () => void }) {
         <button data-tap title="Pause (P)" onClick={() => setPaused(true)}>Pause</button><FullScreenButton /><HelpButton onOpen={() => setHelp(true)} />
       </header>
       {debugging && <pre ref={debug} className="debug">Measuring...</pre>}
+      {level !== null && !choosing && !down && !cleared && !paused && !help && <p key={level} className="battle-banner">{LEVELS[level].banner}</p>}
       <p ref={shout} className="race-combo" style={{ opacity: 0 }} role="status" />
       <p ref={hint} className="race-hint">{failed ? 'This browser could not start 3D graphics.' : how[0]}</p>
       <div ref={hearts} className="stones" role="img">{Array.from({ length: CFG.hearts }, (_, i) => <i key={i} />)}</div>
+      <div ref={fury} className="fury" role="meter" aria-label="Fury" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0}><span>Fury</span><i /></div>
+      <p ref={chain} className="chain" />
       <p className="race-count"><span ref={count}>0</span><small ref={best}>Titans slain</small></p>
       {down && !help && !choosing && <section className="paused"><p>Attack Titan down</p><span>{level === null ? `${fight.felled} Titans slain, reached wave ${fight.wave}` : `${LEVELS[level].name} has fallen, for now`}</span><button data-tap className="primary" onClick={() => start(level)}>Transform again</button><button data-tap onClick={levels}>Battles</button></section>}
       {cleared && level !== null && !help && !choosing && (level < LEVELS.length - 1
         ? <section className="paused"><p>{LEVELS[level].name} held</p><span>{LEVELS[level].after}</span><span>{`${fight.felled} Titans slain, ${fight.hearts} of ${CFG.hearts} stamina left`}</span><button data-tap className="primary" onClick={() => start(level + 1)}>{`On to ${LEVELS[level + 1].name}`}</button><button data-tap onClick={levels}>Battles</button></section>
         : <section className="paused ending"><p>Wall Maria reclaimed</p><span>{LEVELS[level].after}</span><span>{ENDING}</span><button data-tap className="primary" onClick={() => start(null)}>Endless defence</button><button data-tap onClick={levels}>Battles</button></section>)}
-      {choosing && !help && <section className="paused levels"><p>Attack on Titan</p><div>{LEVELS.map((l, i) => <button key={l.name} data-tap disabled={i > won} className={i === Math.min(won, LEVELS.length - 1) ? 'primary' : ''} onClick={() => start(i)}><b>{`${i + 1}. ${l.name}`}</b><small>{i > won ? `Win ${LEVELS[i - 1].name} first` : i < won ? `Won. ${l.task}` : l.task}</small></button>)}</div>
+      {choosing && !help && <section className="paused levels"><p>Attack on Titan</p><div>{LEVELS.map((l, i) => <button key={l.name} data-tap disabled={i > won} className={i === Math.min(won, LEVELS.length - 1) ? 'primary' : ''} onClick={() => start(i)}><b>{`${i + 1}. ${l.name}`}</b><em>{l.banner}</em><small>{i > won ? `Win ${LEVELS[i - 1].name} first` : i < won ? `Won. ${l.task}` : l.task}</small></button>)}</div>
         <span>{LEVELS[Math.min(won, LEVELS.length - 1)].before}</span><button data-tap onClick={() => start(null)}>Endless defence</button></section>}
       {paused && !help && !choosing && <section className="paused"><p>Paused</p><button data-tap className="primary" onClick={() => setPaused(false)}>Carry on</button><button data-tap onClick={levels}>Battles</button></section>}
       {help && <Help game="heavyhand" onClose={() => setHelp(false)}>

@@ -34,7 +34,7 @@ export class Grip implements Handler {
     if (!this.eye || this.still || !el?.closest('.heavyhand-view')) return false;
     if (this.slipping.delete(id) && this.fight.held(id)) { this.trails.set(id, []); this.note(id, at); return true; }   // it never really let go
     this.trails.set(id, []); this.note(id, at); const dir = this.eye.ray(at);
-    if (!this.fight.grab(id, dir)) { this.fight.punch(dir); this.onPunch?.(this.side(id, at)); }
+    if (this.fight.canCounter(dir) || !this.fight.grab(id, dir)) { this.fight.punch(dir); this.onPunch?.(this.side(id, at)); }
     return true;
   }
   drag(id: string, at: Pt) { this.note(id, at); }

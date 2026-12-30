@@ -130,6 +130,11 @@ blows and you are down; each wave cleared gives one back. An elder comes every f
 shows speed figures. All sounds are made in code, and come from the side and distance of whatever made them.
 The music is made up as you play and follows the fight. `N`, or the help panel, turns it off on its own.
 
+**Counter:** a ring closes on a giant winding up. Punch when it turns white for double damage and a longer stagger. **Fury:** hits fill
+the meter, faster in a chain, and a full meter doubles all damage for eight seconds. From the second wave some giants sprint; any hit
+breaks their stride. The timings are at the top of `fight.ts`. The drawn look (outlines, speed lines, two-tone impact frames) is in
+`src/wrecklight/lens.ts`, switched on by `scene.ts`. Speed lines and impact frames stay off when the device asks for reduced motion.
+
 There are four levels, each opened by winning the one before, and an endless fight that is always open:
 
 | Level | Place | To win |

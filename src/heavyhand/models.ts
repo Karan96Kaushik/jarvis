@@ -27,6 +27,19 @@ function blob(detail: number, rough: number, seed: number) {
 /** Smooth muscular Titan flesh: torsos, limbs, skulls. Takes its skin tint from each instance. */
 export const lump = (fine: boolean) => part(blob(fine ? 3 : 2, .048, 3), (_, y) => (y < -.45 ? '#e4d6ce' : '#ffffff'));
 
+/** One muscled length of limb, thick near the top and drawn in at the joint. Runs from y = -1 (top) to y = 1. */
+export function sinew(fine: boolean) {
+  const n = fine ? 18 : 12, g = new THREE.LatheGeometry([[0, -1], [.52, -.97], [.8, -.8], [.98, -.5], [1, -.22], [.88, .12], [.7, .48], [.6, .78], [.52, .95], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y)), n), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(x, z), k = 1 + Math.cos(a * 2 + y * .9) * .1 * (1 - y * y); p.setXYZ(i, x * k, y, z * k); }
+  g.computeVertexNormals(); return part(g, (x, y, z) => (Math.abs(Math.sin(Math.atan2(x, z) + y * .5)) < .12 && y < .5 ? '#d9c6bd' : '#ffffff'));
+}
+/** A flat slab of muscle, for the chest, stomach and back: domed in front, square at the edges. */
+export function slab(fine: boolean) {
+  const raw = blob(fine ? 3 : 2, .012, 5), p = raw.attributes.position, sq = (v: number) => Math.sign(v) * Math.abs(v) ** .72;
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, sq(p.getX(i)), sq(p.getY(i)), p.getZ(i));
+  raw.computeVertexNormals(); return part(raw, (_, y) => (y < -.72 ? '#d8c3ba' : '#ffffff'));
+}
+
 /** Sculpted Attack Titan flesh and hardened mineral segments for your own hands. */
 export function stone() {
   const g = blob(2, .035, 8).toNonIndexed(); g.computeVertexNormals();
@@ -168,6 +181,24 @@ export function bell() {
   return join([part(g, (_, y) => (y < -.72 || Math.abs(y - .4) < .06 ? '#f2c86e' : '#b88534')), part(new THREE.SphereGeometry(.2, 10, 8), '#4a3520', 0, -.85), part(new THREE.TorusGeometry(.17, .06, 6, 12), '#755322', 0, 1.05)]);
 }
 
+/** Survey Corps Thunder Spear: rocket-propelled anti-armour lance aligned along +Z (warhead forward). */
+export function spear() {
+  const list: THREE.BufferGeometry[] = [];
+  // Sleek dark-steel rocket casing
+  list.push(part(tube(.16, .18, 2.5, 10).rotateX(Math.PI / 2), (_, __, z) => (z > .45 && z < .8 ? '#c93828' : '#3a4048'), 0, 0, 0));
+  // Pointed armour-piercing iron warhead
+  list.push(part(new THREE.ConeGeometry(.21, .95, 10).rotateX(Math.PI / 2), (_, __, z) => (z > 1.75 ? '#dfe6ec' : '#58606a'), 0, 0, 1.65));
+  // Collar ring & brass propellant booster nozzle at the rear
+  list.push(part(new THREE.TorusGeometry(.19, .04, 6, 14), '#d4a648', 0, 0, .95));
+  list.push(part(tube(.12, .2, .45, 10).rotateX(Math.PI / 2), '#6e522e', 0, 0, -1.42));
+  // Four brass stabiliser fins around the tail
+  for (let i = 0; i < 4; i++) {
+    const fin = box(.05, .52, .62).rotateZ((i * Math.PI) / 2);
+    list.push(part(fin, '#c49840', 0, 0, -1.05));
+  }
+  return join(list);
+}
+
 export const plank = () => part(box(1, .18, .32), '#ffffff');
 export function tuft() { const list: THREE.BufferGeometry[] = []; for (let i = 0; i < 5; i++) { const g = new THREE.ConeGeometry(.07, .7 + hash(i) * .5, 3, 1).translate(0, .4, 0).rotateZ((hash(i + 5) - .5) * .9).rotateX((hash(i + 9) - .5) * .9); list.push(part(g, (_, y) => (y > .45 ? '#ffffff' : '#7b8268'), (hash(i + 14) - .5) * .3, 0, (hash(i + 19) - .5) * .3)); } return join(list); }
 
@@ -201,45 +232,51 @@ export function land() {
 
 /** What does not move: the monumental Wall Maria / Wall Rose, breached outer gate, Garrison cannons, canal quays and half-timbered district skyline. */
 export function fixtures() {
-  const list: THREE.BufferGeometry[] = [];
+  const wall: THREE.BufferGeometry[] = [], list: THREE.BufferGeometry[] = [];
   const wallZ = -146, wallH = 42, gateHalf = 15, gateH = 24;
 
   // 1. Monumental Wall spanning the horizon, framed cleanly beneath the Paradis sky & signal flares
   for (const side of [-1, 1]) {
     const segs = [[gateHalf + 32, 64], [gateHalf + 98, 68], [gateHalf + 166, 70]];
     for (const [cx, w] of segs) {
-      list.push(part(box(w, wallH, 11), (x, y) => {
+      wall.push(part(box(w, wallH, 11), (x, y) => {
         if (y > wallH - 2.6) return '#a49b8c';
         const course = Math.floor(y / 4.2) + Math.floor(x / 7);
         return hash(course * 13) > .55 ? '#cfc5b2' : hash(course * 7) > .35 ? '#bfb5a2' : '#afa593';
       }, side * cx, wallH / 2, wallZ));
-      list.push(part(box(w, 2.0, 13.2), '#9e9587', side * cx, wallH + .5, wallZ));
-      for (let bx = -w / 2 + 3; bx < w / 2 - 2; bx += 5.5) list.push(part(box(2.8, 1.9, 1.4), '#b6ac99', side * cx + bx, wallH + 2.2, wallZ + 5.7));
+      wall.push(part(box(w, 2.0, 13.2), '#9e9587', side * cx, wallH + .5, wallZ));
+      for (let bx = -w / 2 + 3; bx < w / 2 - 2; bx += 5.5) wall.push(part(box(2.8, 1.9, 1.4), '#b6ac99', side * cx + bx, wallH + 2.2, wallZ + 5.7));
     }
     for (const bx of [26, 48, 72, 98, 126, 156]) {
-      list.push(part(box(5.4, wallH + .4, 4.2), (_, y) => (y < 12 ? '#9e9587' : '#c4baa7'), side * bx, wallH / 2, wallZ + 6.3));
+      wall.push(part(box(5.4, wallH + .4, 4.2), (_, y) => (y < 12 ? '#9e9587' : '#c4baa7'), side * bx, wallH / 2, wallZ + 6.3));
     }
     // Mounted Garrison Wall Cannons along the parapet
     for (const cx of [32, 54, 78, 104]) {
-      list.push(part(box(2.4, 1.3, 3.2), '#5e442f', side * cx, wallH + 2.2, wallZ + 3.1));
-      list.push(part(tube(.4, .54, 4.8, 8).rotateX(Math.PI / 2 + .18), '#2d3034', side * cx, wallH + 3.1, wallZ + 5.3));
+      wall.push(part(box(2.4, 1.3, 3.2), '#5e442f', side * cx, wallH + 2.2, wallZ + 3.1));
+      wall.push(part(tube(.4, .54, 4.8, 8).rotateX(Math.PI / 2 + .18), '#2d3034', side * cx, wallH + 3.1, wallZ + 5.3));
     }
     // Twin Gatehouse Bastion Towers flanking the breached Gate
     const tx = side * (gateHalf + 5.5);
-    list.push(part(box(11, 50, 14), (_, y) => (y > 42 ? '#9c9385' : '#c8beaa'), tx, 25, wallZ + .8));
-    list.push(part(new THREE.ConeGeometry(8.6, 9.5, 4).rotateY(Math.PI / 4), '#9e442f', tx, 54.6, wallZ + .8));
+    wall.push(part(box(11, 50, 14), (_, y) => (y > 42 ? '#9c9385' : '#c8beaa'), tx, 25, wallZ + .8));
+    wall.push(part(new THREE.ConeGeometry(8.6, 9.5, 4).rotateY(Math.PI / 4), '#9e442f', tx, 54.6, wallZ + .8));
     // Shattered wall rubble piles at the breach
     for (let i = 0; i < 6; i++) {
       const rx = side * (gateHalf - 1.5 + i * 2.1), rz = wallZ + 5 + hash(i * 11 + side) * 9, s = 1.6 + hash(i * 5 + side) * 2.4;
-      list.push(part(blob(1, .16, i * 3 + side).scale(s, s * .72, s), hash(i + side) > .5 ? '#b5ab98' : '#7a736a', rx, s * .55, rz));
+      wall.push(part(blob(1, .16, i * 3 + side).scale(s, s * .72, s), hash(i + side) > .5 ? '#b5ab98' : '#7a736a', rx, s * .55, rz));
     }
   }
   // Intact upper Wall span directly above the breached Gate
-  list.push(part(box(gateHalf * 2 + 2, wallH - gateH, 11.2), (_, y) => (y < gateH + 2.5 ? '#4a433d' : '#c4baa7'), 0, gateH + (wallH - gateH) / 2, wallZ));
-  list.push(part(box(gateHalf * 2 + 2, 2.0, 13.2), '#9e9587', 0, wallH + .5, wallZ));
-  for (let bx = -gateHalf + 3; bx <= gateHalf - 3; bx += 5) list.push(part(box(2.8, 1.9, 1.4), '#b6ac99', bx, wallH + 2.2, wallZ + 5.7));
+  wall.push(part(box(gateHalf * 2 + 2, wallH - gateH, 11.2), (_, y) => (y < gateH + 2.5 ? '#4a433d' : '#c4baa7'), 0, gateH + (wallH - gateH) / 2, wallZ));
+  wall.push(part(box(gateHalf * 2 + 2, 2.0, 13.2), '#9e9587', 0, wallH + .5, wallZ));
+  for (let bx = -gateHalf + 3; bx <= gateHalf - 3; bx += 5) wall.push(part(box(2.8, 1.9, 1.4), '#b6ac99', bx, wallH + 2.2, wallZ + 5.7));
 
-  // 2. Low stone district walls & canal quay embankments
+  // Garrison Signal Watchtower on the right district ridge
+  const lx = 46, lz = -58, ly = high(lx, lz) - 1.5;
+  wall.push(part(box(4.6, 17, 4.6), (_, y) => (y < 6 ? '#948c80' : '#cfc5b2'), lx, ly + 8.5, lz));
+  wall.push(part(box(5.4, 1.1, 5.4), '#4a3425', lx, ly + 17.3, lz));
+  wall.push(part(new THREE.ConeGeometry(4.1, 4.6, 4).rotateY(Math.PI / 4), '#9e432e', lx, ly + 21.6, lz));
+
+  // 2. Low stone district walls, canal quay embankments & half-timbered Shiganshina / Trost houses (hidden in Plains & Forest)
   for (const [x, z, n, turn] of [[-26, -24, 14, .18], [16, -25, 13, -.14], [-18, -11.5, 9, 0], [22, -23, 9, 1.4]])
     for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) { const s = i * .85 + k * .4; list.push(part(blob(1, .1, i * 3 + k).scale(.52, .34, .38), hash(i + k * 9) > .5 ? '#b0a698' : '#948b7e', x + Math.cos(turn) * s, .24 + k * .42, z + Math.sin(turn) * s)); }
   for (const side of [-1, 1]) {
@@ -248,14 +285,12 @@ export function fixtures() {
     }
   }
 
-  // 3. Half-timbered Shiganshina / Trost district houses framing the left & right skyline (grounded into slopes)
   const roofs = ['#b55038', '#9e432e', '#c46042', '#8a3927'];
   const plasters = ['#eee2cc', '#e5d5bc', '#dfd0b8', '#e8d9c4'];
   for (let i = 0; i < 24; i++) {
     const side = i % 2 ? 1 : -1;
     const bx = side * (36 + hash(i * 19) * 34), bz = -18 - hash(i * 23) * 104, by = high(bx, bz) - 1.2;
     const w = 4.2 + hash(i * 7) * 3.0, h = 4.6 + hash(i * 11) * 3.4, d = 3.8 + hash(i * 13) * 2.6;
-    // Stone foundation + half-timbered plaster storey + pitched terracotta roof + timber trim
     list.push(part(box(w + .1, 2.4, d + .1), '#7e776f', bx, by + .2, bz));
     list.push(part(box(w, h, d), plasters[i % plasters.length], bx, by + 1.2 + h / 2, bz));
     list.push(part(box(w + .18, .28, d + .18), '#4a3425', bx, by + 1.2 + h * .52, bz));
@@ -265,10 +300,37 @@ export function fixtures() {
     list.push(part(new THREE.ConeGeometry(Math.max(w, d) * .8, rh, 4).rotateY(Math.PI / 4), roofs[i % roofs.length], bx, by + 1.2 + h + rh / 2, bz));
   }
 
-  // 4. Garrison Signal Watchtower on the right district ridge
-  const lx = 46, lz = -58, ly = high(lx, lz) - 1.5;
-  list.push(part(box(4.6, 17, 4.6), (_, y) => (y < 6 ? '#948c80' : '#cfc5b2'), lx, ly + 8.5, lz));
-  list.push(part(box(5.4, 1.1, 5.4), '#4a3425', lx, ly + 17.3, lz));
-  list.push(part(new THREE.ConeGeometry(4.1, 4.6, 4).rotateY(Math.PI / 4), '#9e432e', lx, ly + 21.6, lz));
-  return { shape: join(list), lamp: new THREE.Vector3(lx, ly + 18.6, lz) };
+  return { wall: join(wall), district: join(list), lamp: new THREE.Vector3(lx, ly + 18.6, lz) };
+}
+
+/** Forest of Giant Trees (57th Exterior Scouting Mission): 80-metre cathedral redwoods framing the forest road. */
+export function forestFixtures() {
+  const list: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 28; i++) {
+    const side = i % 2 ? 1 : -1;
+    const tx = side * (25 + hash(i * 17) * 44);
+    const tz = -16 - (i / 28) * 136 - hash(i * 29) * 8;
+    const ty = high(tx, tz) - 1.5;
+    const r = 3.2 + hash(i * 11) * 2.2, h = 68 + hash(i * 7) * 20;
+    list.push(part(tube(r * .72, r * 1.28, h, 9), (x, y) => {
+      const strip = Math.floor(Math.atan2(x, y * .1) * 6 + y * .15);
+      return hash(strip * 13 + i) > .5 ? '#4e3929' : '#3a2a1e';
+    }, tx, ty + h / 2, tz));
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.57 + hash(i + k) * .6;
+      list.push(part(tube(r * .22, r * .62, 11, 6).rotateZ(Math.cos(a) * .35).rotateX(Math.sin(a) * .35), '#3e2d20', tx + Math.cos(a) * r * .9, ty + 4.5, tz + Math.sin(a) * r * .9));
+    }
+    for (let c = 0; c < 3; c++) {
+      const cr = 10 + hash(i * 5 + c) * 6;
+      const cx = tx - side * (c === 0 ? 7 : 1) + (hash(i + c * 9) - .5) * 8;
+      const cy = ty + h * (.68 + c * .14);
+      const cz = tz + (hash(i * 3 + c) - .5) * 8;
+      list.push(part(blob(1, .16, i + c * 7).scale(cr * 1.25, cr * .62, cr * 1.15), (_, y) => (y > cy + 2 ? '#597a33' : '#344f24'), cx, cy, cz));
+    }
+  }
+  for (let i = 0; i < 14; i++) {
+    const tx = -95 + i * 14.5 + (hash(i * 23) - .5) * 6, tz = -158 - hash(i * 31) * 18, r = 4.2 + hash(i * 7) * 2.0, h = 84;
+    list.push(part(tube(r * .75, r * 1.15, h, 7), '#2f241b', tx, h / 2 - 2, tz));
+  }
+  return join(list);
 }

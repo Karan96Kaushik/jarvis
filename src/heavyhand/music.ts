@@ -19,7 +19,7 @@ export function tension(f: Fight): number {
   if (f.over || f.won || !f.begun) return 0;
   const up = f.giants.filter((g) => g.state !== 'fall');
   if (up.some((g) => g.breed === 'aberrant' || g.breed === 'colossal')) return 2;
-  const shifter = up.some((g) => g.breed === 'armored' || g.breed === 'beast') ? .35 : 0;
+  const shifter = up.some((g) => g.breed === 'armored' || g.breed === 'beast' || g.breed === 'female') ? .35 : 0;
   const near = Math.max(-130, ...up.map((g) => g.z)), abnormals = f.things.some((t) => t.kind === 'abnormal' && t.state === 'walk') ? .5 : 0;
   return up.length ? Math.min(1.85, .58 + shifter + (near + 130) / 160 + up.length * .06 + (f.hearts < 2 ? .3 : 0)) : abnormals;
 }

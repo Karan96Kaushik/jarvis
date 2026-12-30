@@ -21,7 +21,7 @@ export class Lens {
       gl_FragColor = vec4(s, 1.); }`, { map: { value: null }, first: { value: 0 } });
   private up = this.pass(`uniform sampler2D map; varying vec2 vUv; void main() { vec2 p = 1. / vec2(textureSize(map, 0)); vec3 s = vec3(0.);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texture2D(map, vUv + vec2(x, y) * p).rgb * (2. - abs(float(x))) * (2. - abs(float(y))); gl_FragColor = vec4(s / 16. * .85, 1.); }`, { map: { value: null } }, true);
-  private last = this.pass(`uniform sampler2D map, deep, glow; uniform mat4 back, onto; uniform vec3 me; uniform vec4 shock; uniform vec2 wide; uniform float go, split, bright, time, samples, frame; uniform sampler2D crowd; uniform vec4 fold; uniform vec3 stand; varying vec2 vUv;
+  private last = this.pass(`uniform sampler2D map, deep, glow; uniform mat4 back, onto; uniform vec3 me; uniform vec4 shock; uniform vec2 wide; uniform float go, split, bright, time, samples, frame; uniform sampler2D crowd; uniform vec4 fold; uniform vec3 stand; uniform float ink, rush, impact; uniform vec2 focus; varying vec2 vUv;
     vec3 world(vec2 uv, float d) { vec4 p = back * vec4(vec3(uv, d) * 2. - 1., 1.); return p.xyz / p.w; }
     // The player's own car keeps pace with the camera, so it stays sharp.
     float mine(vec3 p) { vec3 q = abs(p - me - vec3(0., .65, .1)); return step(q.x, 2.4) * step(q.y, 1.05) * step(q.z, 3.1) * step(.03, p.y - me.y); }
@@ -29,6 +29,13 @@ export class Lens {
     // How much of what is drawn here lies behind a person in the camera picture. The picture is mirrored, and its first row is the top.
     float behind(vec2 uv, float d) { vec2 q = (uv - .5) * fold.xy; q = vec2(.5 - q.x, .5 - q.y); float z = fold.z * fold.w / (fold.w - d * (fold.w - fold.z)); return smoothstep(.35, .75, texture2D(crowd, q).r) * smoothstep(stand.x, stand.y, z) * stand.z; }
     float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+    // Drawn outlines. Depth is straight across a flat surface, so only a bend or a gap in it leaves a line.
+    float outline(vec2 uv, float d) { vec2 p = ink * max(1., float(textureSize(deep, 0).y) / 900.) / vec2(textureSize(deep, 0)); float n = 1. - d; if (n < .00001) n = .00001;
+      float a = 1. - texture2D(deep, uv + vec2(p.x, 0.)).r, b = 1. - texture2D(deep, uv - vec2(p.x, 0.)).r, e = 1. - texture2D(deep, uv + vec2(0., p.y)).r, f = 1. - texture2D(deep, uv - vec2(0., p.y)).r;
+      float bend = max(abs(a + b - 2. * n), abs(e + f - 2. * n)) / max(n, max(max(a, b), max(e, f))), z = fold.z * fold.w / (fold.w - d * (fold.w - fold.z)); return smoothstep(.035, .12, bend) * smoothstep(190., 60., z); }
+    float hash1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+    // Lines racing in from the edges, redrawn twelve times a second like drawn frames.
+    float streaks(vec2 uv) { vec2 q = (uv - focus) * wide; float a = atan(q.y, q.x) * 38., i = floor(a), beat = floor(time * 12.), h = hash1(i + beat * 17.), w = abs(fract(a) - .5); return step(.62, h) * smoothstep(.5 * hash1(i + 3.), 0., w) * smoothstep(.34 + h * .3, 1.05, length(q)); }
     void main() { vec2 uv = vUv, from = (uv - shock.xy) * wide; float r = length(from), ring = exp(-pow((r - shock.z) * 9., 2.)) * shock.w; uv -= from / max(r, .001) / wide * ring * .05;
       vec4 c; float d = texture2D(deep, uv).r;
       if (samples < .5) c = texture2D(map, uv);
@@ -46,13 +53,18 @@ export class Lens {
       float a = clamp(max(c.a, max(c.r, max(c.g, c.b))), 0., 1.); vec3 g = film(c.rgb / max(a, .0001));
       g = mix(vec3(dot(g, vec3(.2126, .7152, .0722))), g, 1.1); g = mix(g, g * g * (3. - 2. * g), .18); g += vec3(.0, .006, .014) * (1. - g);
       g = mix(g * 12.92, 1.055 * pow(max(g, vec3(.0001)), vec3(1. / 2.4)) - .055, step(.0031308, g));
+      if (ink > 0.) g = mix(g, g * vec3(.1, .075, .09), outline(uv, d) * .88 * (1. - .92 * smoothstep(.6, .76, min(g.r, min(g.g, g.b)))));   // pale steam has no depth, so it hides lines by its colour
+      if (rush > .004) { float l = streaks(vUv) * min(1., rush); g = mix(g, vec3(1., .985, .95), l * .8); a = max(a, l * .8); }
+      if (impact > .5) { float l = dot(g, vec3(.3, .59, .11)), k = smoothstep(.36, .4, l + streaks(vUv) * .5); g = mix(vec3(.07, .05, .06), vec3(.97, .94, .88), k); }
       g += (grain(gl_FragCoord.xy + fract(time) * 91.) - .5) * .02;
       if (stand.z > 0.) a *= 1. - behind(uv, d);
       vec2 v = vUv - .5; float dark = 1. - dot(v, v) * .55; gl_FragColor = vec4(g * a * dark, 1. - (1. - a) * dark); }`,
     { map: { value: null }, deep: { value: null }, glow: { value: null }, back: { value: new THREE.Matrix4() }, onto: { value: new THREE.Matrix4() }, me: { value: new THREE.Vector3() }, shock: { value: new THREE.Vector4(.5, .5, 0, 0) }, wide: { value: new THREE.Vector2(1, 1) }, go: { value: 0 }, split: { value: 0 }, bright: { value: 1 }, time: { value: 0 }, samples: { value: 9 }, frame: { value: 0 },
-      crowd: { value: null }, fold: { value: new THREE.Vector4(1, 1, .1, 100) }, stand: { value: new THREE.Vector3(0, 1, 0) } });
+      crowd: { value: null }, fold: { value: new THREE.Vector4(1, 1, .1, 100) }, stand: { value: new THREE.Vector3(0, 1, 0) },
+      ink: { value: 0 }, rush: { value: 0 }, impact: { value: 0 }, focus: { value: new THREE.Vector2(.5, .5) } });
   level = 2;
   /** `crowd` is a mask of people, `fold` how much of it is in view and the near and far limits, `stand` the depths they stand between and how much they hide. */
+  /** `ink` is the outline width in pixels, `rush` the strength of the speed lines round `focus`, and `impact` turns the picture into two flat tones. */
   /** Values the scene sets: speed of the road, colour fringing, exposure, the player's place, and a shockwave (x, y, size, strength). */
   readonly set = this.last.uniforms;
 

@@ -1,4 +1,4 @@
-// Plays the Attack on Titan fight for a few minutes without a browser.
+// Plays the Attack on Titan campaign and endless defence without a browser.
 import assert from 'node:assert/strict';
 import { CFG, Fight, KINDS, floor } from '../src/heavyhand/fight.ts';
 import { LEVELS } from '../src/heavyhand/levels.ts';
@@ -25,7 +25,7 @@ for (let seed = 1; seed <= 16; seed++) {
   }
   waves += f.wave; assert.ok(f.felled > 3, `seed ${seed} felled ${f.felled}`);
 }
-for (const type of ['grab', 'catch', 'throw', 'break', 'land', 'hit', 'arm', 'fell', 'blast', 'punch', 'struck', 'block', 'step', 'splash', 'sling', 'growl', 'wave', 'crack', 'bolt']) assert.ok(seen.has(type), type);
+for (const type of ['grab', 'catch', 'throw', 'break', 'land', 'hit', 'arm', 'fell', 'blast', 'punch', 'struck', 'block', 'step', 'splash', 'sling', 'growl', 'wave', 'crack', 'bolt', 'transform', 'sprint', 'fury']) assert.ok(seen.has(type), type);
 assert.ok(most < 60, `${most} things at once`);
 
 // Nobody breaches before the first grab; doing nothing afterwards loses; starting again puts everything back.
@@ -40,23 +40,44 @@ const slim = new Fight(dice(3)), wide = slim.things.map((t) => t.x); slim.fit(.4
 
 // A throw at a Titan gets there at any distance and strength, and a nape strike counts double.
 const target = (z, kind = 'boulder') => { const f = new Fight(dice(7)); f.things = f.things.filter((t) => t.kind === kind).slice(0, 1); f.grab('a', aim(f.things[0])); f.move('a', HOLD); for (let i = 0; i < 40; i++) f.step(1 / 60);
-  f.giants.push({ id: 999, breed: 'pure', x: 5, z, to: 5, h: 14, hp: 40, stride: 0, push: 0, left: true, right: true, colour: 0, age: 0, flash: 0, state: 'rest', t: -99 }); return f; };
+  f.giants.push({ id: 999, breed: 'pure', x: 5, z, to: 5, h: 14, hp: 40, stride: 0, push: 0, left: true, right: true, colour: 0, age: 0, flash: 0, hurtAt: 0, armAt: 0, state: 'rest', t: -99, plate: 0 }); return f; };
 for (const z of [-20, -45, -80, -110]) for (const power of [0, .5, 1]) for (const kind of ['boulder', 'house', 'tree']) for (const part of [.6, .9]) {
   const f = target(z, kind), g = f.giants[0]; f.throwIt('a', [aim({ x: 5, y: floor(z) + 14 * part, z })], power); for (let i = 0; i < 260 && g.hp === 40; i++) f.step(1 / 60);
   assert.equal(40 - g.hp, KINDS[kind].hurt * (part > .78 ? 2 : 1), `${kind} at ${z}, power ${power}, part ${part}`);
 }
-// The Armored Titan's hardened plates absorb body blows until broken; its nape is exposed.
+// The Armored Titan's hardened plates absorb body blows until broken; its nape is exposed; a Thunder Spear shatters all plates at once.
 const plated = (part) => { const f = target(-45), g = f.giants[0]; Object.assign(g, { breed: 'armored', plate: 3 }); f.throwIt('a', [aim({ x: 5, y: 14 * part, z: -45 })], .7); for (let i = 0; i < 200; i++) f.step(1 / 60); return [g.hp, g.plate]; };
 assert.deepEqual(plated(.6), [40, 1]); assert.deepEqual(plated(.9), [36, 3]);
+const spearTest = target(-45, 'spear'); Object.assign(spearTest.giants[0], { breed: 'armored', plate: 3, hp: 10 });
+spearTest.throwIt('a', [aim({ x: 5, y: 14 * .6, z: -45 })], .8); for (let i = 0; i < 200; i++) spearTest.step(1 / 60);
+assert.equal(spearTest.giants[0].plate, 0, 'Thunder Spear shatters all Armored Titan plates');
+assert.ok(spearTest.giants[0].hp < 10, 'Thunder Spear also wounds after shattering plates');
+
+// Canonical Titan regeneration: wounded Titans heal and regrow severed arms if left alone.
+const reg = new Fight(dice(9)); reg.begun = true; reg.calm = 1e9;
+reg.giants.push({ id: 888, breed: 'armored', x: 0, z: -60, to: 0, h: 15.5, hp: 2, stride: 0, push: 0, left: false, right: true, colour: 0, age: 0, flash: 0, hurtAt: 0, armAt: 0, state: 'rest', t: -99, plate: 0 });
+for (let i = 0; i < 9 * 60; i++) reg.step(1 / 60);
+assert.ok(reg.giants[0].hp > 2 && reg.giants[0].left, 'Titan regenerates wounds and severed arm over time');
+
+// Punching in the last moment of a wind-up counters: twice the damage, and it is left reeling for longer. Too early is only a punch.
+const met = (t) => { const f = target(-17, 'boulder'), g = f.giants[0]; f.letGo('a'); Object.assign(g, { state: 'windup', t }); const dir = aim({ x: 5, y: 14 * .62, z: -17 }), can = f.canCounter(dir); f.punch(dir); return [40 - g.hp, can, f.take().some((e) => e.type === 'counter')]; };
+assert.deepEqual(met(CFG.windup - .2), [4, true, true]); assert.deepEqual(met(.2), [2, false, false]);
+// Hits fill the Fury meter. Fury doubles damage, runs out, and a chain ends after a lull.
+{ const f = target(-45), g = f.giants[0]; g.hp = 4000; for (let i = 0; i < 60 && !f.raging; i++) f.wound(g, 2, g, 'body', 0); assert.ok(f.raging > 0 && f.chain > 3 && f.take().some((e) => e.type === 'fury'));
+  const hp = g.hp; f.wound(g, 2, g, 'body', 0); assert.equal(hp - g.hp, 4); for (let i = 0; i < (CFG.fury + .1) * 60; i++) f.step(1 / 60); assert.deepEqual([f.raging, f.fury, f.chain], [0, 0, 0]); }
+// A sprinting giant can still be hit at any strength, and a hit breaks its stride.
+for (const power of [0, .5, 1]) { const f = target(-45), g = f.giants[0]; Object.assign(g, { state: 'walk', t: 0, run: true }); f.throwIt('a', [aim({ x: 5, y: floor(-45) + 14 * .6, z: -45 })], power); for (let i = 0; i < 200 && g.hp === 40; i++) f.step(1 / 60); assert.ok(g.hp < 40 && !g.run, `sprinter, power ${power}`); }
+
 // A severed Titan arm knocked off at any distance lands within reach, and hurts when thrown back.
 for (const z of [-20, -45, -80, -110]) {
   const f = target(z, 'house'), g = f.giants[0]; f.giants[0].x = g.to = 5; const t = f.held('a'); Object.assign(t, { state: 'fly', by: '', x: 5 + 14 * .24, y: floor(z) + 14 * .6, z: z + 4, vx: 0, vy: 0, vz: -40, hit: [] });
   for (let i = 0; i < 400; i++) f.step(1 / 60); const limb = f.things.find((o) => o.kind === 'limb'); assert.ok(!g.right && limb?.state === 'rest', `limb from ${z}`);
   assert.equal(f.grab('b', aim(limb))?.kind, 'limb', `reach limb from ${z}`); f.move('b', HOLD);
-  Object.assign(g, { x: 5, z, state: 'rest', t: -99, push: 0 }); f.take(); for (let i = 0; i < 40; i++) f.step(1 / 60); assert.ok(!f.take().some((e) => e.type === 'block'));   // standing still, so it cannot strike the limb out of your hand
+  Object.assign(g, { x: 5, z, state: 'rest', t: -99, push: 0 }); f.take(); for (let i = 0; i < 40; i++) f.step(1 / 60); assert.ok(!f.take().some((e) => e.type === 'block'));
   const hp = g.hp; f.throwIt('b', [aim({ x: g.x, y: floor(g.z) + g.h * .6, z: g.z })], .8); for (let i = 0; i < 200 && g.hp === hp; i++) f.step(1 / 60); assert.equal(hp - g.hp, 3);
 }
-// Every battle can be won by a fair player, is lost by doing nothing, and stays won.
+
+// Every canonical battle can be won by a fair player, is lost by doing nothing, and stays won.
 const report = {};
 for (const [n, level] of LEVELS.entries()) {
   let won = 0, time = 0, roars = 0;

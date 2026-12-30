@@ -6,7 +6,7 @@ import type { Mask } from '../tracking/people';
 import type { Pt } from '../tracking/types';
 import { Lens } from '../wrecklight/lens';
 import type { Room } from '../palmstead/sky';
-import { BOSS_PLATE, BREEDS, CFG as RULES, floor, KINDS, PLATE, SEA, type Fight, type Giant, type Happening, type Kind, type P3 } from './fight';
+import { BOSS_PLATE, BREEDS, CFG as RULES, FEMALE_GUARD, floor, KINDS, PLATE, SEA, type Fight, type Giant, type Happening, type Kind, type P3 } from './fight';
 import type { Eye, Shown } from './grip';
 import type { Place } from './levels';
 import * as model from './models';
@@ -18,8 +18,8 @@ const CFG = { fov: 60, look: -.14, hands: 8, size: 1.75, bits: 420, bitsPhone: 2
 
 const PURE_SKINS = ['#e8c6b2', '#dfb8a1', '#d4aa93', '#eccdb9'];
 const HAIR = ['#2c221b', '#473324', '#634c33', '#1f1c1b'];
-const BEAST_FUR = '#4b3424', ARMORED_MUSCLE = '#942525', COLOSSAL_MUSCLE = '#a82222', ABERRANT_SKIN = '#d8b4a4';
-const ARMOUR_IVORY = ['#f0e4cc', '#e2d4b8', '#d6c6a8'], STEAM = '#f4f7f8';
+const BEAST_FUR = '#4b3424', ARMORED_MUSCLE = '#942525', COLOSSAL_MUSCLE = '#a82222', FEMALE_MUSCLE = '#a62c2c', FEMALE_SKIN = '#edd2be', ABERRANT_SKIN = '#d8b4a4';
+const ARMOUR_IVORY = ['#f0e4cc', '#e2d4b8', '#d6c6a8'], CRYSTAL = ['#bfeaff', '#9ad9fa', '#d8f4ff'], STEAM = '#f4f7f8';
 const ATTACK_FLESH = ['#e0baa3', '#d4ab92', '#c79c83'], HARDEN = '#cceeff';
 const WALLS = ['#f0e4cc', '#e8d7bc', '#dfd0b8', '#ebd9be', '#e2d6c8'];
 const DUST = '#c7b8a2', SPRAY = '#e8f0ee', SUN = new THREE.Vector3(-.52, .52, .42).normalize(), HAZE = '#d8cfc6';
@@ -34,24 +34,26 @@ const BITS: Record<Kind, [string[], number]> = {
   house: [['#f0e4cc', '#b8533a', '#4a3425', '#847d75'], 34],
   barrel: [['#b83228', '#5a3a28', '#2e2c30'], 11],
   bell: [['#f2c86e', '#b88534'], 9],
+  spear: [['#ffaa38', '#dfe6ec', '#c93828', '#d4a648'], 16],
   abnormal: [['#e8c6b2', '#942525', '#f4f7f8'], 14],
   limb: [['#e0baa3', '#942525', '#f4f7f8'], 15],
 };
 
 /** Visual atmosphere for each canonical Attack on Titan battlefield. */
-type Look = { haze: string; low: string; high: string; cloud: string; sun: string; power: number; soft: number; thick: number; ground: [string, number]; grass: [number, number, number] | null; water: boolean; flare: string; falls?: string };
+type Look = { haze: string; low: string; high: string; cloud: string; sun: string; power: number; soft: number; thick: number; ground: [string, number]; grass: [number, number, number] | null; water: boolean; flare: string; mode: 'district' | 'forest' | 'plains'; falls?: string };
 const LOOKS: Record<Place, Look> = {
-  trost: { haze: HAZE, low: '#fbd3a8', high: '#6d94c4', cloud: '#fff9eb', sun: '#ffe3bd', power: 3.7, soft: .82, thick: .0048, ground: ['#ffffff', 0], grass: [1, 1, 1], water: true, flare: '#4db86e' },
-  plains: { haze: '#d6e3df', low: '#dff0e8', high: '#4b8ac7', cloud: '#ffffff', sun: '#fff6e0', power: 4.3, soft: .92, thick: .0038, ground: ['#b8c98e', .42], grass: [1.05, 1.1, .92], water: false, flare: '#d94c38' },
-  shiganshina: { haze: '#8c5244', low: '#ff8a48', high: '#3c253c', cloud: '#ff9a66', sun: '#ff9858', power: 3.4, soft: .62, thick: .0068, ground: ['#5a4944', .68], grass: [1.05, .48, .44], water: true, flare: '#342e2e', falls: '#ffaa5e' },
-  colossal: { haze: '#9e8e8a', low: '#cf9884', high: '#2f3240', cloud: '#d4c6c0', sun: '#ffd0b0', power: 2.9, soft: .72, thick: .0064, ground: ['#8f8783', .58], grass: [.75, .72, .7], water: true, flare: '#d94c38', falls: '#efeae4' },
+  trost: { haze: HAZE, low: '#fbd3a8', high: '#6d94c4', cloud: '#fff9eb', sun: '#ffe3bd', power: 3.7, soft: .82, thick: .0048, ground: ['#ffffff', 0], grass: [1, 1, 1], water: true, flare: '#4db86e', mode: 'district' },
+  forest: { haze: '#5a6e54', low: '#e6e4ad', high: '#2a4734', cloud: '#e6edd4', sun: '#f7efb8', power: 3.2, soft: .74, thick: .0062, ground: ['#5d7040', .52], grass: [.82, 1.05, .64], water: false, flare: '#4db86e', mode: 'forest' },
+  plains: { haze: '#d6e3df', low: '#dff0e8', high: '#4b8ac7', cloud: '#ffffff', sun: '#fff6e0', power: 4.3, soft: .92, thick: .0038, ground: ['#b8c98e', .42], grass: [1.05, 1.1, .92], water: false, flare: '#d94c38', mode: 'plains' },
+  shiganshina: { haze: '#8c5244', low: '#ff8a48', high: '#3c253c', cloud: '#ff9a66', sun: '#ff9858', power: 3.4, soft: .62, thick: .0068, ground: ['#5a4944', .68], grass: [1.05, .48, .44], water: true, flare: '#342e2e', mode: 'district', falls: '#ffaa5e' },
+  colossal: { haze: '#9e8e8a', low: '#cf9884', high: '#2f3240', cloud: '#d4c6c0', sun: '#ffd0b0', power: 2.9, soft: .72, thick: .0064, ground: ['#8f8783', .58], grass: [.75, .72, .7], water: true, flare: '#d94c38', mode: 'district', falls: '#efeae4' },
 };
 
 const rnd = (n: number) => (Math.random() - .5) * 2 * n, pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)], clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
-const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), S = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), E = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0);
+const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), S = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), E = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0), FWD = new THREE.Vector3(0, 0, 1);
 type Bit = { plank: boolean; p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; ax: THREE.Vector3; w: number; s: THREE.Vector3; colour: string; life: number };
 type Bolt = { x: number; z: number; life: number; max: number; seed: number };
-type Shape = 'lump' | 'hide' | 'branch' | 'kelp' | 'stone' | 'plank' | 'boulder' | 'bale' | 'tree' | 'cart' | 'boat' | 'house' | 'barrel' | 'bell';
+type Shape = 'sinew' | 'slab' | 'lump' | 'hide' | 'branch' | 'kelp' | 'stone' | 'plank' | 'boulder' | 'bale' | 'tree' | 'cart' | 'boat' | 'house' | 'barrel' | 'bell' | 'spear';
 
 /** Joints of a hand, as a share of its size: right hand, back towards you, wrist at the origin. x right, y up, z towards you. */
 const OPEN: number[][] = [[0, 0, 0], [-.27, .2, -.04], [-.47, .43, -.1], [-.6, .64, -.14], [-.68, .83, -.18], [-.27, .86, 0], [-.33, 1.15, -.05], [-.36, 1.36, -.12], [-.37, 1.53, -.2], [-.07, .91, .03], [-.08, 1.25, -.03], [-.08, 1.48, -.1], [-.08, 1.66, -.2], [.13, .86, .02], [.17, 1.16, -.04], [.19, 1.37, -.11], [.2, 1.53, -.2], [.31, .76, -.02], [.39, .99, -.07], [.43, 1.15, -.13], [.46, 1.28, -.2]];
@@ -65,8 +67,8 @@ export class Scene implements Eye {
   private bits: Bit[] = []; private bolts: Bolt[] = []; private joints = [-1, 1].map(() => OPEN.map(() => new THREE.Vector3())); private wrists = [-1, 1].map(() => ({ at: new THREE.Vector3(), lunge: 0, live: false }));
   private trauma = 0; private slump = 0; private slowed = 0; private rested = 9; private ratio: number; private level: number; private gaps = { sum: 0, n: 0, done: false }; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private fight: Fight; private seeing: boolean; private phone: boolean;
-  /** Everything that belongs to the walled district, hidden when playing in AR. */
-  private outdoors: THREE.Object3D[] = []; private canal!: THREE.Mesh; private ground!: THREE.Mesh; private fill!: THREE.DirectionalLight; private ar = false; private mask: THREE.DataTexture | null = null; private seen = 0;
+  /** Everything that belongs to the walled district / forest, hidden when playing in AR. */
+  private outdoors: THREE.Object3D[] = []; private wallMesh!: THREE.Mesh; private districtMesh!: THREE.Mesh; private forestMesh!: THREE.Mesh; private woodsMesh!: THREE.Object3D; private canal!: THREE.Mesh; private ground!: THREE.Mesh; private fill!: THREE.DirectionalLight; private ar = false; private mask: THREE.DataTexture | null = null; private seen = 0;
   private wash = { value: new THREE.Vector4(1, 1, 1, 0) }; private turf!: THREE.MeshStandardMaterial; private meadow!: THREE.Object3D; private look = LOOKS.trost; private air: Air;
   /** True when something has changed that a paused picture does not show yet. */
   stale = true;
@@ -74,7 +76,7 @@ export class Scene implements Eye {
   constructor(canvas: HTMLCanvasElement, fight: Fight, seeing: boolean, phone: boolean, quality: Quality = 'auto') {
     this.fight = fight; this.seeing = seeing; this.phone = phone; this.gaps.done = quality === 'best'; const plain = phone || seeing, { scene } = this;
     this.gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' }); this.gl.toneMapping = THREE.NoToneMapping; this.gl.info.autoReset = false; this.gl.shadowMap.enabled = true;
-    this.ratio = Math.min(devicePixelRatio || 1, seeing ? 1 : phone ? 1.3 : 1.5); this.level = plain ? 1 : 2; this.lens = new Lens(this.gl, plain ? 2 : 4); this.lens.set.me.value.set(0, -999, 0); this.lens.set.split.value = .08;
+    this.ratio = Math.min(devicePixelRatio || 1, seeing ? 1 : phone ? 1.3 : 1.5); this.level = plain ? 1 : 2; this.lens = new Lens(this.gl, plain ? 2 : 4); this.lens.set.me.value.set(0, -999, 0); this.lens.set.split.value = .08; this.lens.set.ink.value = plain ? 1 : 1.25; this.lens.set.fold.value.set(1, 1, this.camera.near, this.camera.far);
     this.camera.rotation.order = 'YXZ'; scene.fog = new THREE.FogExp2(HAZE, .0048); this.air = { haze: { value: new THREE.Color(HAZE) }, low: { value: new THREE.Color() }, high: { value: new THREE.Color() }, cloud: { value: new THREE.Color() } };
 
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(480, 32, 20), sky(this.time, this.air)); this.dome.renderOrder = -10; this.dome.frustumCulled = false;
@@ -86,23 +88,27 @@ export class Scene implements Eye {
     const batch = (g: THREE.BufferGeometry, most: number, m: THREE.Material = smooth, casts = true) => new Batch(g, m, most, scene, casts);
     this.shapes = {
       lump: batch(model.lump(!plain), 420, fleshMat),
+      sinew: batch(model.sinew(!plain), 160, fleshMat), slab: batch(model.slab(!plain), 200, fleshMat),
       hide: batch(model.hide(!plain), 260, muscleMat),
       branch: batch(model.branch(), 220, plateMat),
       kelp: batch(model.kelp(), 220, rough, !plain),
       stone: batch(model.stone(), 140, fleshMat),
       plank: batch(model.plank(), 260, rough, !plain),
       boulder: batch(model.boulder(!plain), 420, rough),
-      bale: batch(model.bale(), 24, rough), tree: batch(model.tree(), 90, rough), cart: batch(model.cart(), 24), boat: batch(model.boat(), 24), house: batch(model.house(), 24, rough), barrel: batch(model.barrel(), 24), bell: batch(model.bell(), 24, matter(.28, .85)),
+      bale: batch(model.bale(), 24, rough), tree: batch(model.tree(), 90, rough), cart: batch(model.cart(), 24), boat: batch(model.boat(), 24), house: batch(model.house(), 24, rough), barrel: batch(model.barrel(), 24), bell: batch(model.bell(), 24, matter(.28, .85)), spear: batch(model.spear(), 24, matter(.32, .72)),
     };
     this.eyes = new Batch(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff').multiplyScalar(4.8), fog: false }), 220, scene, false);
-    this.spots = new Batch(new THREE.TorusGeometry(1, .035, 6, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff').multiplyScalar(2.4), transparent: true, depthTest: false, fog: false }), 14, scene, false); this.spots.mesh.renderOrder = 6;
+    this.spots = new Batch(new THREE.TorusGeometry(1, .035, 6, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff').multiplyScalar(2.4), transparent: true, depthTest: false, fog: false }), 24, scene, false); this.spots.mesh.renderOrder = 6;
     this.dust = new Puffs(phone ? 190 : 380, false, scene); this.dust.light.value.set('#fff5ea'); this.glow = new Puffs(phone ? 180 : 340, true, scene); this.rings = new Rings(scene);
 
     const washed = matter(.86, 0, this.wash); this.turf = matter(.86);
-    const earth = new THREE.Mesh(model.land(), washed), { shape, lamp } = model.fixtures(), built = new THREE.Mesh(shape, washed); this.lamp.copy(lamp); earth.receiveShadow = built.receiveShadow = built.castShadow = true;
+    const earth = new THREE.Mesh(model.land(), washed), { wall, district, lamp } = model.fixtures();
+    const wallMesh = new THREE.Mesh(wall, washed), districtMesh = new THREE.Mesh(district, washed), forestMesh = new THREE.Mesh(model.forestFixtures(), washed);
+    this.lamp.copy(lamp); earth.receiveShadow = wallMesh.receiveShadow = wallMesh.castShadow = districtMesh.receiveShadow = districtMesh.castShadow = forestMesh.receiveShadow = forestMesh.castShadow = true;
+    this.wallMesh = wallMesh; this.districtMesh = districtMesh; this.forestMesh = forestMesh;
     // Shallow Trost / Shiganshina district canal crossing the avenue between z = -47 and z = -69
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(240, 23, 1, 1).rotateX(-Math.PI / 2).translate(0, SEA, -58), water(this.time, this.air)); sea.renderOrder = 1; this.canal = sea;
-    scene.add(earth, built, sea);
+    scene.add(earth, wallMesh, districtMesh, forestMesh, sea);
 
     const grass = new Batch(model.tuft(), this.turf, phone ? CFG.grassPhone : CFG.grass, scene, false); grass.start();
     for (let i = 0; i < (phone ? CFG.grassPhone : CFG.grass); i++) {
@@ -121,7 +127,7 @@ export class Scene implements Eye {
 
     // In AR only shadows fall on the floor. The floor itself is whatever the camera sees.
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 170).rotateX(-Math.PI / 2).translate(0, .02, -70), new THREE.ShadowMaterial({ opacity: .42, fog: false, depthWrite: false })); this.ground.receiveShadow = true; this.ground.visible = false; scene.add(this.ground);
-    this.meadow = grass.mesh; this.outdoors = [this.dome, earth, built, sea, grass.mesh, woods.mesh];
+    this.meadow = grass.mesh; this.woodsMesh = woods.mesh; this.outdoors = [this.dome, earth, wallMesh, districtMesh, forestMesh, sea, grass.mesh, woods.mesh];
     this.travel('trost'); this.resize(); this.gl.compile(scene, this.camera);
   }
   /** The sky as light and reflections. */
@@ -132,7 +138,19 @@ export class Scene implements Eye {
     const g = new THREE.Color(k.ground[0]); this.wash.value.set(g.r, g.g, g.b, k.ground[1]); if (k.grass) this.turf.color.setRGB(...k.grass); this.env.dispose(); this.env = this.surround(); this.clear = this.ar; this.stale = true;
   }
   /** AR: takes the walled district away, so the Titans advance across your own room. */
-  set clear(on: boolean) { this.ar = on; for (const o of this.outdoors) o.visible = !on; if (!this.look.grass) this.meadow.visible = false; if (!this.look.water) this.canal.visible = false; this.stale = true; this.ground.visible = on; (this.scene.fog as THREE.FogExp2).density = on ? 0 : this.look.thick; if (!on) this.match(null); }
+  set clear(on: boolean) {
+    this.ar = on; for (const o of this.outdoors) o.visible = !on;
+    if (!on) {
+      const m = this.look.mode;
+      this.wallMesh.visible = m !== 'forest';
+      this.districtMesh.visible = m === 'district';
+      this.forestMesh.visible = m === 'forest';
+      this.woodsMesh.visible = m !== 'forest';
+      if (!this.look.grass) this.meadow.visible = false;
+      if (!this.look.water) this.canal.visible = false;
+    }
+    this.stale = true; this.ground.visible = on; (this.scene.fog as THREE.FogExp2).density = on ? 0 : this.look.thick; if (!on) this.match(null);
+  }
   get clear() { return this.ar; }
   /** Puts people from the camera picture in front of whatever is further off. `vw` and `vh` are the size of the video. */
   crowd(m: Mask | null, vw: number, vh: number) {
@@ -166,6 +184,12 @@ export class Scene implements Eye {
   /** Towering white Titan steam venting upwards from wounds, severed limbs, and evaporating Titans. */
   private steam(at: P3, size: number, n: number) { for (let i = 0; i < n * (this.phone ? .55 : 1); i++) this.dust.add({ x: at.x + rnd(size * .7), y: at.y + rnd(size * .4), z: at.z + rnd(size * .6), vx: rnd(4), vy: 5.5 + Math.random() * 5, vz: rnd(4), size: size * (.9 + Math.random() * .9), grow: size * 2.2, colour: STEAM, alpha: .68, life: 1.2 + Math.random() * 1.1, drag: 1.6 }); }
   private drops(at: P3, size: number, n: number) { for (let i = 0; i < n * (this.phone ? .5 : 1); i++) this.dust.add({ x: at.x + rnd(size), y: at.y + .3, z: at.z + rnd(size * .5), vx: rnd(6) * size, vy: (5 + Math.random() * 11) * Math.sqrt(size), vz: rnd(5), size: .5 + size * .5, grow: 2.4, colour: SPRAY, alpha: .75, life: .7 + Math.random() * .6, drag: .9, fall: 22 }); this.rings.add(at.x, at.z, 5.5 * size, 1.3, '#f2fbf8', SEA + .12); }
+  /** Speed lines closing on a place, and for the heaviest blows a two-tone frame. Those are at least a second apart, and never shown with reduced motion. */
+  private strike(at: P3, rush: number, frame = false) {
+    if (this.calm) return; V.set(at.x, at.y, at.z).project(this.camera); this.lens.set.focus.value.set(clamp(V.x * .5 + .5, .2, .8), clamp(V.y * .5 + .5, .25, .8)); this.rush = Math.max(this.rush, rush);
+    if (frame && this.sinceFrame > 1) { this.sinceFrame = 0; this.frameLeft = .06; }
+  }
+  private rush = 0; private sinceFrame = 9; private frameLeft = 0;
   private shake(v: number) { this.trauma = Math.min(1, this.trauma + v); }
 
   show(e: Happening) {
@@ -176,12 +200,25 @@ export class Scene implements Eye {
       this.steam(e, e.zone === 'nape' ? 2.1 : 1.3, e.zone === 'nape' ? 12 : 6);
       this.cloud(e, .9, 4, e.zone === 'legs' ? DUST : '#8a2626', 2);
       this.shake(.1 + e.size * .05 * near); if (e.size > 3 && !this.calm) this.pause(.1);
+      if (e.zone === 'nape') this.strike(e, 1, true); else this.strike(e, .4);
     }
-    else if (e.type === 'fell') { this.steam(e, 3.2 * e.size, 22); this.burst(e, 'abnormal', 2.2 * e.size); this.shake(.35); this.pause(.22 * e.size); }
+    else if (e.type === 'fell') { this.steam(e, 3.2 * e.size, 22); this.burst(e, 'abnormal', 2.2 * e.size); this.shake(.35); this.pause(.22 * e.size); this.strike(e, .8, e.size > 1.35); }
     else if (e.type === 'crack') {
-      this.burst(e, 'boulder', 1 + e.size * .65); this.steam(e, 1.4 * e.size, 7);
-      for (let i = 0; i < 6; i++) this.glow.add({ x: e.x, y: e.y, z: e.z + 1, vx: rnd(15), vy: rnd(12) + 4, vz: 6 + rnd(6), size: 1.1, grow: -.5, colour: '#fff0c2', life: .35, drag: 1.5, fall: 14 });
-      this.shake(.14 * e.size); if (e.size > 1) this.pause(.12);
+      this.burst(e, e.size > 2 ? 'spear' : 'boulder', 1 + e.size * .65); this.steam(e, 1.4 * e.size, e.size > 2 ? 16 : 7);
+      if (e.size > 2) { this.flash.color.set('#ffe484'); this.flash.position.set(e.x, Math.max(4, e.y), e.z + 3); this.flash.intensity = 1200; this.rings.add(e.x, e.z, 18, .9, '#ffe280', Math.max(.3, floor(e.z) + .3)); }
+      for (let i = 0; i < (e.size > 2 ? 18 : 6); i++) this.glow.add({ x: e.x, y: e.y, z: e.z + 1, vx: rnd(18), vy: rnd(14) + 5, vz: 6 + rnd(8), size: e.size > 2 ? 1.8 : 1.1, grow: -.5, colour: e.size > 2 ? '#ffe47a' : '#fff0c2', life: .4, drag: 1.5, fall: 14 });
+      this.shake(.14 * e.size); if (e.size > 1) this.pause(.14);
+    }
+    else if (e.type === 'transform') {
+      // Eren's Attack Titan transformation: golden lightning flash + billowing steam off your hands!
+      this.flash.color.set('#ffdc64'); this.flash.position.set(0, 14, -6); this.flash.intensity = 1100;
+      this.steam({ x: -3, y: 8, z: -8 }, 2.4, 12); this.steam({ x: 3, y: 8, z: -8 }, 2.4, 12);
+      for (let i = 0; i < 14; i++) this.glow.add({ x: rnd(6), y: 5 + Math.random() * 10, z: -7 + rnd(3), vx: rnd(10), vy: 5 + Math.random() * 8, vz: rnd(6), size: 1.8 + Math.random() * 2, grow: 1, colour: pick(['#ffea75', '#ffbb38', '#ffffff']), alpha: .85, life: .45, drag: 2.2 });
+      this.shake(.45);
+    }
+    else if (e.type === 'regen') {
+      // Canonical Titan regeneration: dense scalding white steam venting from healing flesh!
+      this.steam(e, 2.2 * e.size, 14);
     }
     else if (e.type === 'bolt') {
       // Iconic golden Attack on Titan Shifter transformation lightning!
@@ -211,8 +248,11 @@ export class Scene implements Eye {
       for (let i = 0; i < 8; i++) this.glow.add({ x: e.x, y: e.y, z: e.z + 1, vx: rnd(16), vy: rnd(10) + 3, vz: 6 + rnd(6), size: 1.1, grow: -.6, colour: '#b8ecff', life: .35, drag: 1.5, fall: 12 });
       this.steam(e, 1.7, 9); this.shake(.32); this.pause(.08);
     }
+    else if (e.type === 'counter') { this.strike(e, 1.2, true); this.shake(.6); this.pause(.3); this.rings.add(e.x, e.z, 16, .7, '#fff3d0', floor(e.z) + .3); this.cloud(e, 2, 10, DUST, 5); V.set(e.x, e.y, e.z).project(this.camera); this.lens.set.shock.value.set(V.x * .5 + .5, V.y * .5 + .5, .01, .8); }
+    else if (e.type === 'fury') { this.strike({ x: 0, y: 11, z: -40 }, 1.3, true); this.shake(.6); this.pause(.25); this.flash.color.set('#ff5a30'); this.flash.position.set(0, 13, -7); this.flash.intensity = 700; }
+    else if (e.type === 'sprint') { this.shake(.15); this.cloud({ x: e.x, y: .6, z: e.z }, 2.4, 9, DUST, 3); }
     else if (e.type === 'block') { this.shake(.5); this.pause(.12); }
-    else if (e.type === 'struck') { this.shake(1); this.cloud({ x: 0, y: 11, z: -7 }, 1.5, 9, DUST); }
+    else if (e.type === 'struck') { this.shake(1); this.strike({ x: e.x, y: 11, z: -20 }, 1); this.cloud({ x: 0, y: 11, z: -7 }, 1.5, 9, DUST); }
     else if (e.type === 'down') { this.steam({ x: 0, y: 4, z: -8 }, 3.2, 22); this.shake(1); }
   }
   private pause(t: number) { if (!this.calm) this.slowed = Math.max(this.slowed, t); }
@@ -220,38 +260,52 @@ export class Scene implements Eye {
   /** One piece of a limb, from one joint to the next. */
   private bone(b: Batch, a: THREE.Vector3, z: THREE.Vector3, thick: number, colour: string, over = 1.16, flat = 1) { D.subVectors(z, a); const long = D.length() || .01; Q.setFromUnitVectors(UP, D.divideScalar(long)); b.pose(V.addVectors(a, z).multiplyScalar(.5), Q, S.set(thick, long * .5 * over, thick * flat), colour); }
 
-  /** Draws one Attack on Titan enemy (Pure, Beast, Armored, Aberrant, or Colossal Titan). */
+  /** Draws one Attack on Titan enemy (Pure, Female, Beast, Armored, Aberrant, or Colossal Titan). */
   private giant(g: Giant) {
     const { lump, hide, branch, kelp } = this.shapes;
-    const colossal = g.breed === 'colossal', armored = g.breed === 'armored', beast = g.breed === 'beast', aberrant = g.breed === 'aberrant';
+    const colossal = g.breed === 'colossal', armored = g.breed === 'armored', beast = g.breed === 'beast', female = g.breed === 'female', aberrant = g.breed === 'aberrant', pure = g.breed === 'pure';
     const whole = clamp(g.hp / BREEDS[g.breed].hp, 0, 1), h = g.h * (this.ar ? clamp(g.age / 1.4, .02, 1) : 1);
-    const thin = beast ? .88 : colossal ? 1.16 : armored ? 1.08 : aberrant ? 1.1 : .96, base = floor(g.z), now = this.time.value;
-    const baseSkin = colossal ? COLOSSAL_MUSCLE : armored ? ARMORED_MUSCLE : beast ? BEAST_FUR : aberrant ? ABERRANT_SKIN : PURE_SKINS[g.colour];
+    // Subtle uncanny proportion variation on Pure Titans (just like the manga/anime)
+    const quirk = pure ? (model.hash(g.id * 17) - .5) * .22 : 0;
+    const thin = female ? .84 : beast ? .88 : colossal ? 1.16 : armored ? 1.08 : aberrant ? 1.1 : (.96 + quirk);
+    const base = floor(g.z), now = this.time.value;
+    const baseSkin = colossal ? COLOSSAL_MUSCLE : armored ? ARMORED_MUSCLE : female ? FEMALE_MUSCLE : beast ? BEAST_FUR : aberrant ? ABERRANT_SKIN : PURE_SKINS[g.colour];
     const skin = g.flash > .55 ? '#ffffff' : worn(baseSkin, whole);
-    const bodyBatch = colossal || armored ? hide : lump;
-    const hairCol = armored ? '#dfc06e' : beast ? '#3b281c' : HAIR[g.colour % HAIR.length];
+    const bodyBatch = colossal || armored || female ? hide : lump;
+    const hairCol = female ? '#edd27a' : armored ? '#dfc06e' : beast ? '#3b281c' : HAIR[g.colour % HAIR.length];
 
-    let tilt = 0, bend = beast ? .22 : .12, drop = 0; const s = Math.sin(g.stride), c = Math.cos(g.stride), late = clamp(g.t, 0, 9);
+    let tilt = 0, bend = beast ? .22 : female ? .08 : .12 + (pure ? Math.max(0, quirk) * .45 : 0), drop = 0; const s = Math.sin(g.stride), c = Math.cos(g.stride), late = clamp(g.t, 0, 9);
     if (g.state === 'reel') bend = -.42 * Math.sin(clamp(g.t / .75, 0, 1) * Math.PI) + .1;
     if (g.state === 'trip') { const k = Math.sin(clamp(late / 2.1, 0, 1) * Math.PI) ** .5; bend = .75 * k; drop = h * .17 * k; }
     if (g.state === 'fall') { tilt = -Math.min(1.5, late * late * 1.5); drop = Math.max(0, late - 1.5) * h * .24; }
+    if (g.state === 'walk') { drop += Math.abs(c) * h * (g.run ? .03 : .014); if (g.run) bend += .3; }
     if (g.state === 'windup') bend = -.12 - .1 * late; if (g.state === 'swing') bend = .55;
     R.setFromAxisAngle(RIGHT, tilt); const lean = R.clone();
 
+    const twist = g.state === 'walk' ? s * (g.run ? .2 : .11) : 0, tc = Math.cos(twist), ts = Math.sin(twist);
     const at = (x: number, y: number, z: number) => {
+      if (y > .5) { const k = x; x = k * tc + z * ts / thin; z = z * tc - k * thin * ts; }   // shoulders turn against the hips
       const up = Math.max(0, y - .44), b = bend;
       return new THREE.Vector3(x * h * thin, (y - up + up * Math.cos(b) - z * Math.sin(b) * (up ? 1 : 0)) * h - drop, (up ? z * Math.cos(b) + up * Math.sin(b) : z) * h).applyQuaternion(lean).add(W.set(g.x + Math.sin(g.stride * .5) * h * .012, base, g.z));
     };
-    const walk = g.state === 'walk' ? 1 : .15;
+    const walk = g.state === 'walk' ? (g.run ? 1.7 : 1) : .15, plain = pure || aberrant, { sinew } = this.shapes;
 
-    // Torso: muscular upper chest, tapered waist, broad shoulders (and rounded ape belly for the Beast Titan)
-    this.bone(bodyBatch, at(0, .42, 0), at(0, .81, .02), h * .17 * thin, skin, 1.04, .76);
-    bodyBatch.pose(at(0, .72, .03), R.setFromEuler(E.set(bend + tilt, 0, 0)), S.set(h * .21 * thin, h * .13, h * .13), skin);
+    // Torso: muscular upper chest, tapered waist, broad shoulders (ape belly for Beast, athletic cream skin patches for Female Titan)
+    if (plain) this.torso(g, at, skin, h, thin, bend + tilt);
+    else {
+    this.bone(bodyBatch, at(0, .42, 0), at(0, .81, .02), h * (female ? .145 : .17) * thin, skin, 1.04, .76);
+    bodyBatch.pose(at(0, .72, .03), R.setFromEuler(E.set(bend + tilt, 0, 0)), S.set(h * (female ? .185 : .21) * thin, h * .125, h * .125), skin);
+    }
     if (beast) {
       // Beast Titan's iconic broad ape belly and pale bare chest patch
       lump.pose(at(0, .54, .09), R.setFromEuler(E.set(bend + tilt, 0, 0)), S.set(h * .22 * thin, h * .17, h * .17), skin);
       lump.pose(at(0, .71, .13), R.setFromEuler(E.set(bend + tilt, 0, 0)), S.set(h * .14 * thin, h * .11, h * .06), '#d9b49c');
-    } else {
+    } else if (female) {
+      // Female Titan's iconic pale cream skin overlays contrasting against crimson striated muscle
+      const fSkin = g.flash > .55 ? '#ffffff' : worn(FEMALE_SKIN, whole);
+      lump.pose(at(0, .715, .105), R.setFromEuler(E.set(bend + tilt, 0, 0)), S.set(h * .155 * thin, h * .09, h * .08), fSkin);
+      lump.pose(at(0, .465, .025), R.setFromEuler(E.set(bend + tilt, 0, 0)), S.set(h * .165 * thin, h * .085, h * .105), fSkin);
+    } else if (!plain) {
       bodyBatch.pose(at(0, .47, .01), R.setFromEuler(E.set(bend + tilt, 0, 0)), S.set(h * .155 * thin, h * .09, h * .11), skin);
     }
 
@@ -264,15 +318,16 @@ export class Scene implements Eye {
       // Neck sinew pillars
       for (const side of [-1, 1]) this.bone(lump, at(side * .055, .79, .05), at(side * .035, .89, .07), h * .022, '#f2e6d4');
     } else {
-      this.bone(bodyBatch, at(0, .79, .02), at(0, .89, .05), h * .062, skin);
+      this.bone(bodyBatch, at(0, .79, .02), at(0, .89, .05), h * (female ? .05 : .062), skin);
     }
 
     // Head: anatomical Titan skull, sculpted cheekbones, recessed brow, exposed teeth grin & sculpted hair cap
     const head = at(Math.sin(now * 1.2 + g.id) * .008, .912, .055);
-    const headCol = colossal ? COLOSSAL_MUSCLE : armored ? '#e8dbc2' : skin;
-    bodyBatch.pose(head, R.setFromEuler(E.set(bend * .45 + tilt, 0, 0)), S.set(h * (colossal ? .068 : .08), h * .092, h * .086), headCol);
-    // Lower jaw & chin + recessed grin of exposed teeth (Armored Titan wears an ivory jaw plate)
-    lump.pose(at(0, .858, .082), R.setFromEuler(E.set(bend * .45 + tilt, 0, 0)), S.set(h * .058, h * .036, h * .06), armored ? ARMOUR_IVORY[0] : headCol);
+    const headCol = colossal ? COLOSSAL_MUSCLE : armored ? '#e8dbc2' : female ? (g.flash > .55 ? '#ffffff' : worn(FEMALE_SKIN, whole)) : skin;
+    const headScale = pure ? 1 + (model.hash(g.id * 31) - .5) * .26 : 1;
+    (female ? lump : bodyBatch).pose(head, R.setFromEuler(E.set(bend * .45 + tilt, 0, 0)), S.set(h * (colossal ? .068 : female ? .074 : .08 * headScale), h * .092 * headScale, h * .086 * headScale), headCol);
+    // Lower jaw & chin + recessed grin of exposed teeth (Armored Titan wears an ivory jaw plate; Female Titan has crimson cheek muscle streaks)
+    lump.pose(at(0, .858, .082), R.setFromEuler(E.set(bend * .45 + tilt, 0, 0)), S.set(h * (female ? .05 : .058), h * .036, h * .06), armored ? ARMOUR_IVORY[0] : headCol);
     lump.pose(at(0, .872, .122), R.setFromEuler(E.set(bend * .45 + tilt, 0, 0)), S.set(h * .044, h * .014, h * .02), '#2e1012');
     lump.pose(at(0, .873, .132), R.setFromEuler(E.set(bend * .45 + tilt, 0, 0)), S.set(h * .04, h * .008 + h * .003 * Math.sin(now * 4 + g.id), h * .012), '#f5ecdc');
     // Nose bridge & heavy brow ridge
@@ -281,7 +336,7 @@ export class Scene implements Eye {
 
     // Sculpted hair cap wrapping naturally over the cranium (Colossal Titan is skinless & hairless)
     if (!colossal) {
-      kelp.pose(at(0, .932, .042), R.setFromEuler(E.set(bend * .45 + tilt, 0, 0)), S.set(h * (armored ? .082 : .088), h * (armored ? .078 : .096), h * .092), hairCol);
+      kelp.pose(at(0, .932, .042), R.setFromEuler(E.set(bend * .45 + tilt, 0, 0)), S.set(h * (armored ? .082 : female ? .086 : .088 * headScale), h * (armored ? .078 : female ? .096 : .096 * headScale), h * .092 * headScale), hairCol);
       if (beast) {
         // Pointed ape ears + thick shaggy beard & mane
         for (const side of [-1, 1]) {
@@ -291,14 +346,14 @@ export class Scene implements Eye {
       }
     }
 
-    // Deep hollow Titan eye sockets + fierce human-proportioned eyes
-    const eyeLit = g.state === 'fall' ? '#2e1e1a' : g.state === 'windup' ? '#ff5522' : colossal ? '#fff2a0' : armored || beast ? '#ffdd44' : aberrant ? '#ffe878' : '#efe6d5';
+    // Deep hollow Titan eye sockets + fierce human-proportioned eyes (ice-blue for Annie's Female Titan!)
+    const eyeLit = g.state === 'fall' ? '#2e1e1a' : g.state === 'windup' ? '#ff5522' : female ? '#8ce8ff' : colossal ? '#fff2a0' : armored || beast ? '#ffdd44' : aberrant ? '#ffe878' : '#efe6d5';
     for (const side of [-1, 1]) {
       const socket = at(side * .031, .924, .126);
       lump.pose(socket, Q.identity(), S.set(h * .019, h * .013, h * .012), '#241414');
       const pupil = at(side * .031, .924, .136);
       this.eyes.pose(pupil, Q.identity(), S.set(h * .0095, h * .0065, h * .006), eyeLit);
-      if (g.state !== 'fall' && (colossal || armored || beast) && this.glow.list.length < 300 && Math.random() < .2)
+      if (g.state !== 'fall' && (colossal || armored || beast || female) && this.glow.list.length < 300 && Math.random() < .2)
         this.glow.add({ x: pupil.x, y: pupil.y, z: pupil.z + .3, size: h * .055, grow: 0, colour: eyeLit, alpha: .18, life: .2 });
     }
 
@@ -317,13 +372,13 @@ export class Scene implements Eye {
       this.dust.add({ x: sp.x, y: sp.y, z: sp.z, vx: rnd(3), vy: 5.5 + Math.random() * 4.5, vz: rnd(3), size: h * (g.plate > 0 ? .16 : .12), grow: h * .24, colour: STEAM, alpha: .55, life: 1.15, drag: 1.4 });
     }
 
-    // Armored Titan contoured anatomical ivory armour plates — shed plates as g.plate drops!
+    // Armored Titan contoured ivory armour plates, Female Titan ice-blue Hardening crystal guard, or Colossal Steam Guard
     if (armored) {
       const shown = Math.ceil((g.plate / PLATE) * 6);
       const chestLayout: [number, number, number, number, number][] = [
-        [-.095, .735, .145, .092, .072], [.095, .735, .145, .092, .072],   // sculpted left/right pectoral plates
-        [-.078, .625, .14, .076, .062], [.078, .625, .14, .076, .062],     // upper rib/ab plates
-        [-.068, .53, .132, .068, .056], [.068, .53, .132, .068, .056],     // lower abdominal plates
+        [-.095, .735, .145, .092, .072], [.095, .735, .145, .092, .072],
+        [-.078, .625, .14, .076, .062], [.078, .625, .14, .076, .062],
+        [-.068, .53, .132, .068, .056], [.068, .53, .132, .068, .056],
       ];
       for (let i = 0; i < shown; i++) {
         const [px, py, pz, sx, sy] = chestLayout[i];
@@ -331,6 +386,15 @@ export class Scene implements Eye {
       }
       for (const k of [-1, 1]) {
         branch.pose(at(k * .215, .79, .02), R.setFromEuler(E.set(bend + tilt, k * .9, -k * .45)), S.set(h * .088, h * .072, h * .09), ARMOUR_IVORY[0]);
+      }
+    } else if (female && g.plate > 0) {
+      // Annie's iconic ice-blue crystalline Titan Hardening encasing her collar/shoulders (plus forearms, fists & shins below)
+      const shown = Math.ceil((g.plate / FEMALE_GUARD) * 2);
+      for (let i = 0; i < shown; i++) {
+        for (const k of [-1, 1]) {
+          if (i === 0) branch.pose(at(k * .17, .79, .05), R.setFromEuler(E.set(bend + tilt, k * .8, -k * .4)), S.set(h * .068, h * .05, h * .065), CRYSTAL[0]);
+          else branch.pose(at(k * .09, .76, .12), R.setFromEuler(E.set(bend + tilt, k * .45, -k * .25)), S.set(h * .058, h * .038, h * .05), CRYSTAL[1]);
+        }
       }
     } else if (colossal && g.plate > 0) {
       // Colossal Titan Superheated Steam Guard: glowing superheated ribcage ribs + shimmering heat aura
@@ -344,13 +408,18 @@ export class Scene implements Eye {
     // Legs & Arms
     for (const k of [-1, 1]) {
       const swing = s * k * walk, knee = at(k * .088, .24 + Math.max(0, c * k) * .035 * walk, .025 + swing * .09), foot = at(k * .095, Math.max(0, c * k) * .06 * walk + .02, swing * .17);
-      this.bone(bodyBatch, at(k * .078, .45, 0), knee, h * (colossal ? .092 : .074) * thin, skin);
-      this.bone(bodyBatch, knee, foot, h * (colossal ? .086 : .062) * thin, skin);
+      if (plain) {
+        this.bone(sinew, at(k * .082, .475, 0), knee, h * .088 * thin, skin, 1.1); this.bone(sinew, knee, foot, h * .066 * thin, skin, 1.08); lump.pose(knee, Q.identity(), S.setScalar(h * .046), skin);
+      } else {
+      this.bone(bodyBatch, at(k * .078, .45, 0), knee, h * (colossal ? .092 : female ? .064 : .074) * thin, skin);
+      this.bone(bodyBatch, knee, foot, h * (colossal ? .086 : female ? .054 : .062) * thin, skin);
+      }
       bodyBatch.pose(foot, Q.identity(), S.set(h * .068, h * .036, h * .105), skin);
       if (armored) branch.pose(V.lerpVectors(knee, foot, .45), R.setFromEuler(E.set(tilt, 0, 0)), S.set(h * .062, h * .1, h * .06), ARMOUR_IVORY[1]);
+      if (female && g.plate > 0) branch.pose(V.lerpVectors(knee, foot, .45), R.setFromEuler(E.set(tilt, 0, 0)), S.set(h * .05, h * .09, h * .05), CRYSTAL[0]);
 
       // Arms (Beast Titan has famously long arms; severed arms leave a steaming crimson stump!)
-      const shoulder = at(k * .195, .775, .01); bodyBatch.pose(shoulder, Q.identity(), S.setScalar(h * .062), skin);
+      const shoulder = at(k * .195, .775, .01); bodyBatch.pose(shoulder, Q.identity(), S.setScalar(h * (female ? .054 : .062)), skin);
       if (!(k < 0 ? g.left : g.right)) {
         hide.pose(shoulder, Q.identity(), S.setScalar(h * .055), '#7a1618');
         if (Math.random() < .15 && this.dust.list.length < 340) this.dust.add({ x: shoulder.x, y: shoulder.y, z: shoulder.z, vx: rnd(1.5), vy: 4.5, vz: rnd(1.5), size: h * .09, grow: h * .18, colour: STEAM, alpha: .5, life: .9, drag: 1.4 });
@@ -369,17 +438,46 @@ export class Scene implements Eye {
         if (late > .5 && late < 1.9) { const p = at(fist[0], fist[1] + .09, fist[2]); this.shapes.boulder.pose(p, Q.identity(), S.setScalar(KINDS.rock.r), '#9e978d'); }
       }
       if (g.state === 'fall' || g.state === 'reel') { elbow = [k * .35, .74, .05]; fist = [k * .45, .86, .08]; }
+      if (g.run && g.state === 'walk') { elbow = [k * .27, .62, -.1 - swing * .08]; fist = [k * .3, .56, .06 - swing * .2]; }
       const e = at(elbow[0], elbow[1], elbow[2]), f = at(fist[0], fist[1], fist[2]);
-      this.bone(bodyBatch, shoulder, e, h * .054 * thin, skin);
-      this.bone(bodyBatch, e, f, h * .05 * thin, skin);
-      lump.pose(f, R.setFromEuler(E.set(g.id, 0, k)), S.set(h * .054, h * .058, h * .054), beast ? '#d9b49c' : armored ? ARMOUR_IVORY[0] : skin);
+      if (plain) { this.bone(sinew, shoulder, e, h * .06 * thin, skin, 1.12); this.bone(sinew, e, f, h * .053 * thin, skin, 1.08); this.fist(e, f, h, k, skin, g.state === 'windup' || g.state === 'swing'); }
+      else {
+      this.bone(bodyBatch, shoulder, e, h * (female ? .046 : .054) * thin, skin);
+      this.bone(bodyBatch, e, f, h * (female ? .042 : .05) * thin, skin);
+      lump.pose(f, R.setFromEuler(E.set(g.id, 0, k)), S.set(h * .054, h * .058, h * .054), beast ? '#d9b49c' : armored ? ARMOUR_IVORY[0] : female ? (g.plate > 0 ? CRYSTAL[2] : FEMALE_SKIN) : skin);
+      }
       if (armored) branch.pose(V.lerpVectors(e, f, .5), R.setFromEuler(E.set(bend + tilt, k * .3, 0)), S.set(h * .056, h * .09, h * .052), ARMOUR_IVORY[1]);
+      if (female && g.plate > 0) branch.pose(V.lerpVectors(e, f, .55), R.setFromEuler(E.set(bend + tilt, k * .3, 0)), S.set(h * .048, h * .085, h * .046), CRYSTAL[0]);
       if (beast) lump.pose(e, R.setFromEuler(E.set(Math.sin(now * 2 + k + g.stride) * .15, k, 0)), S.set(h * .068, h * .09, h * .068), BEAST_FUR);
     }
 
     // Canal splash when wading through the district canal
     if (this.look.water && !this.ar && g.z < RULES.shore - 2 && g.z > RULES.canalEnd + 2 && g.state !== 'fall' && Math.random() < .3)
       this.dust.add({ x: g.x + rnd(h * .16), y: SEA + .2, z: g.z + h * .1, vx: rnd(3), vy: 1.5, size: 1, grow: 2, colour: SPRAY, alpha: .5, life: .9 });
+  }
+
+  /** Chest, ribs, stomach and back of an ordinary giant, built up from slabs of muscle. */
+  private torso(g: Giant, at: (x: number, y: number, z: number) => THREE.Vector3, skin: string, h: number, thin: number, lean: number) {
+    const { slab, lump } = this.shapes, w = h * thin, plump = model.hash(g.id * 23) ** 2 * .05;
+    const put = (b: Batch, x: number, y: number, z: number, sx: number, sy: number, sz: number, roll = 0, yaw = 0) => b.pose(at(x, y, z), R.setFromEuler(E.set(lean, yaw, roll)), S.set(sx * w, sy * h, sz * h), skin);
+    put(slab, 0, .695, -.005, .165, .125, .095); put(slab, 0, .56, .005, .122 + plump, .1, .082 + plump); put(slab, 0, .465, 0, .135 + plump * .5, .062, .09);
+    for (const k of [-1, 1]) {
+      put(slab, k * .073, .728, .078, .079, .05, .036, k * .12, k * .3);        // chest
+      put(lump, k * .128, .66, .015, .05, .105, .068, -k * .2);                // side of the back
+      put(lump, k * .1, .805, -.005, .085, .034, .05, -k * .42);               // neck to shoulder
+      if (plump < .02) for (let i = 0; i < 3; i++) put(slab, k * .034, .642 - i * .05, .083 - i * .002, .032, .022, .018);   // stomach
+      put(lump, k * .062, .46, -.055, .07, .058, .058);
+    }
+  }
+  /** A hand with fingers: loose while walking, clenched to strike. */
+  private fist(e: THREE.Vector3, f: THREE.Vector3, h: number, k: number, skin: string, shut: boolean) {
+    const { lump, sinew } = this.shapes, along = new THREE.Vector3().subVectors(f, e).normalize(), wide = new THREE.Vector3(0, .15, 1).addScaledVector(along, -along.z).normalize(), inward = new THREE.Vector3().crossVectors(along, wide).multiplyScalar(k);
+    lump.pose(V.copy(f).addScaledVector(along, h * .028), Q.setFromUnitVectors(UP, along), S.set(h * .034, h * .042, h * .042), skin);
+    for (let i = 0; i < 4; i++) {
+      const root = f.clone().addScaledVector(along, h * .055).addScaledVector(wide, (i - 1.5) * h * .021), tip = root.clone().addScaledVector(along, h * (shut ? .012 : .05)).addScaledVector(inward, h * (shut ? .035 : .014));
+      this.bone(sinew, root, tip, h * .0125, skin, 1.3);
+    }
+    const root = f.clone().addScaledVector(along, h * .02).addScaledVector(wide, h * .036); this.bone(sinew, root, root.clone().addScaledVector(along, h * .036).addScaledVector(inward, h * .02), h * .014, skin, 1.3);
   }
 
   /** Draws a 4-metre Abnormal Titan bounding erratically down the street (or thrashing in your grip). */
@@ -414,12 +512,24 @@ export class Scene implements Eye {
       }
       else if (t.kind === 'limb') {
         const { hide, lump } = shapes, turn = Q.clone(), at = (x: number, y: number) => new THREE.Vector3(x, y, 0).applyQuaternion(turn).add(W.set(t.x, t.y, t.z));
-        const skin = t.colour === 5 ? COLOSSAL_MUSCLE : t.colour === 6 ? BEAST_FUR : t.colour === 7 ? ARMORED_MUSCLE : t.colour === 4 ? ABERRANT_SKIN : (PURE_SKINS[t.colour] ?? PURE_SKINS[0]);
-        this.bone(t.colour === 5 || t.colour === 7 ? hide : lump, at(-2.1, -.2), at(0, .35), .68, skin);
-        this.bone(t.colour === 5 || t.colour === 7 ? hide : lump, at(0, .35), at(1.8, -.1), .62, skin);
+        const skin = t.colour === 8 ? FEMALE_MUSCLE : t.colour === 5 ? COLOSSAL_MUSCLE : t.colour === 6 ? BEAST_FUR : t.colour === 7 ? ARMORED_MUSCLE : t.colour === 4 ? ABERRANT_SKIN : (PURE_SKINS[t.colour] ?? PURE_SKINS[0]);
+        const muscled = t.colour === 5 || t.colour === 7 || t.colour === 8;
+        this.bone(muscled ? hide : lump, at(-2.1, -.2), at(0, .35), .68, skin);
+        this.bone(muscled ? hide : lump, at(0, .35), at(1.8, -.1), .62, skin);
         hide.pose(at(-2.2, -.22), turn, S.setScalar(.52), '#7a1618');   // severed crimson stump
-        lump.pose(at(2.15, -.15), turn, S.setScalar(.7), t.colour === 6 ? '#d9b49c' : t.colour === 7 ? ARMOUR_IVORY[0] : skin);
+        lump.pose(at(2.15, -.15), turn, S.setScalar(.7), t.colour === 8 ? FEMALE_SKIN : t.colour === 6 ? '#d9b49c' : t.colour === 7 ? ARMOUR_IVORY[0] : skin);
         if (Math.random() < .18 && this.dust.list.length < 340) this.dust.add({ x: t.x, y: t.y + .4, z: t.z, vx: rnd(1.5), vy: 3.5, vz: rnd(1.5), size: .9, grow: 1.5, colour: STEAM, alpha: .4, life: .8, drag: 1.4 });
+      }
+      else if (t.kind === 'spear') {
+        // Survey Corps Thunder Spear: rocket-aligned along flight vector with blazing orange-white exhaust plume!
+        if (t.state === 'fly' && Math.hypot(t.vx, t.vy, t.vz) > 1) {
+          D.set(t.vx, t.vy, t.vz).normalize(); Q.setFromUnitVectors(FWD, D);
+          this.glow.add({ x: t.x - D.x * 1.6, y: t.y - D.y * 1.6, z: t.z - D.z * 1.6, size: 2.1, grow: -1.6, colour: '#ffae38', alpha: .9, life: .2 });
+          if (Math.random() < .85 && this.dust.list.length < 360) this.dust.add({ x: t.x - D.x * 2, y: t.y - D.y * 2, z: t.z - D.z * 2, vx: rnd(1), vy: 1, vz: rnd(1), size: .7, grow: 1.6, colour: '#f2f4f6', alpha: .55, life: .65, drag: 1.5 });
+        } else {
+          Q.setFromEuler(E.set(t.state === 'held' ? -.22 : -.14, t.turn, 0));
+        }
+        shapes.spear.pose(V, Q, S.setScalar(1.35 * (this.ar ? clamp(t.age * 2, .02, 1) : 1)), white);
       }
       else if (t.kind === 'rock') {
         shapes.boulder.pose(V, Q, S.setScalar(KINDS.rock.r), '#9e978d');
@@ -469,6 +579,27 @@ export class Scene implements Eye {
     }
   }
 
+  /** Ambient Survey Corps ODM Gear scouts zipping past the rooftops, Wall parapet, or Giant Tree trunks trailing white gas plumes. */
+  private scouts(now: number) {
+    if (this.ar) return;
+    const { lump, plank } = this.shapes, forest = this.look.mode === 'forest';
+    for (let i = 0; i < 5; i++) {
+      const side = i % 2 ? 1 : -1, t = now * (.62 + i * .09) + i * 1.9;
+      const x = side * (forest ? 22 : 28) + Math.sin(t) * (forest ? 14 : 18);
+      const y = (forest ? 22 : 16) + Math.sin(t * 2.1 + i) * 7 + (i % 3) * 4;
+      const z = -28 - ((i * 23 + now * 7) % 102);
+      const vx = Math.cos(t) * 14, vy = Math.cos(t * 2.1 + i) * 10, vz = -7;
+      D.set(vx, vy, vz).normalize(); Q.setFromUnitVectors(FWD, D);
+      // Forest-green Survey Corps cloak + rider silhouette
+      plank.pose(V.set(x, y, z), Q, S.set(.55, 1.35, 1.5), '#264d32');
+      lump.pose(V.set(x + D.x * .35, y + .45, z + D.z * .35), Q, S.setScalar(.26), '#e6c5b0');
+      // Compressed ODM gas plume trailing behind
+      if (Math.random() < .42 && this.dust.list.length < 350) {
+        this.dust.add({ x: x - D.x * .9, y: y - .2, z: z - D.z * .9, vx: -D.x * 3, vy: .6, vz: -D.z * 3, size: .45, grow: .95, colour: '#f2f7f8', alpha: .42, life: .65, drag: 1.8 });
+      }
+    }
+  }
+
   /** Renders jagged vertical golden Attack on Titan Shifter lightning bolts slamming down from the clouds. */
   private lightning(dt: number) {
     for (let i = this.bolts.length - 1; i >= 0; i--) {
@@ -499,7 +630,15 @@ export class Scene implements Eye {
     this.trauma = Math.max(0, this.trauma - real * 1.5); this.slump += ((fight.over ? 1 : 0) - this.slump) * ease(fight.over ? 2.2 : 5, real); const k = this.calm ? 0 : this.trauma ** 2, { eye } = RULES;
     camera.position.set(eye.x + Math.sin(now * .5) * .12, eye.y + Math.sin(now * .9) * .1 - this.slump * 8.5, eye.z); camera.rotation.set(CFG.look + this.slump * .5 + Math.sin(now * 31) * .022 * k, Math.sin(now * 27 + 1) * .022 * k, Math.sin(now * 23 + 2) * .03 * k + this.slump * .28); camera.updateMatrixWorld();
     for (const b of Object.values(this.shapes)) b.start(); this.eyes.start(); this.spots.start();
-    for (const g of fight.giants) this.giant(g); this.things(); this.hands(hands, real); this.pieces(dt); this.lightning(real);
+    for (const g of fight.giants) {
+      this.giant(g);
+      // A ring closes on a giant winding up, and turns white when a punch will counter it.
+      if (g.state === 'windup') { const left = clamp(1 - g.t / RULES.windup, 0, 1), now = fight.exposed(g); this.spots.pose(V.set(g.x, floor(g.z) + g.h * .66, g.z + g.h * .2), R.copy(camera.quaternion), S.setScalar(g.h * (.12 + left * .34)), now ? '#ffffff' : '#ff5a3c'); }
+    }
+    this.sinceFrame += real; this.frameLeft -= real; this.rush = Math.max(fight.raging > 0 && !this.calm ? .22 : 0, this.rush - real * 2.6); lens.set.rush.value = this.rush; lens.set.impact.value = this.frameLeft > 0 ? 1 : 0;
+    if (this.rush < .3) lens.set.focus.value.lerp(CENTRE, ease(4, real));
+    if (fight.raging > 0 && dt) for (const w of this.wrists) if (w.live && Math.random() < .5) this.glow.add({ x: w.at.x + rnd(1.2), y: w.at.y + rnd(1), z: w.at.z + rnd(.6), vx: rnd(1.5), vy: 4 + Math.random() * 3, vz: rnd(1), size: .5 + Math.random() * .5, grow: -.5, colour: pick(['#ff5a30', '#ff9a4a']), alpha: .6, life: .5 });
+    this.things(); this.hands(hands, real); this.pieces(dt); this.lightning(real); this.scouts(now);
     for (const b of Object.values(this.shapes)) b.done(); this.eyes.done(); this.spots.done();
 
     // Survey Corps signal smoke flares rising past the 50m Wall + battle ash/embers
@@ -513,7 +652,7 @@ export class Scene implements Eye {
         (ember ? this.glow : this.dust).add({ x: rnd(10 - deep * .8), y: ember ? 1 + Math.random() * 7 : 13 + Math.random() * 12, z: deep, vx: 2.2 + rnd(1.5), vy: ember ? 2.6 + rnd(1) : -3.4 + rnd(1), vz: rnd(1), size: ember ? .18 : .24, grow: 0, colour: falls, alpha: .85, life: 2.8 });
       }
     }
-    this.rings.step(dt); this.dust.step(dt); this.glow.step(dt, (write) => { if (!this.ar) write(this.lamp.x, this.lamp.y, this.lamp.z, 6.5 + Math.sin(now * 2.4) * 2.2, LAMP, .82); });
+    this.rings.step(dt); this.dust.step(dt); this.glow.step(dt, (write) => { if (!this.ar && this.look.mode !== 'forest') write(this.lamp.x, this.lamp.y, this.lamp.z, 6.5 + Math.sin(now * 2.4) * 2.2, LAMP, .82); });
     this.flash.intensity *= Math.exp(-dt * 6.5); const { shock } = lens.set; shock.value.z += dt * 1.5; shock.value.w *= Math.exp(-dt * 4); lens.set.time.value = now; lens.set.bright.value = 1 + this.trauma * .1 + Math.min(.25, this.flash.intensity / 4500);
     this.gl.info.reset(); lens.render(this.scene, camera); this.adapt(real * 1000);
   }
@@ -528,6 +667,7 @@ export class Scene implements Eye {
 /** Flesh bruises slightly as a Titan weakens. */
 const worn = (colour: string, whole: number) => `#${TINT.set(colour).lerp(BRUISE, (1 - whole) * .35).getHexString()}`, TINT = new THREE.Color(), BRUISE = new THREE.Color('#6b2828');
 type Air = Record<'haze' | 'low' | 'high' | 'cloud', { value: THREE.Color }>;
+const CENTRE = new THREE.Vector2(.5, .5);
 const LAMP = new THREE.Color('#ffb854').multiplyScalar(2.2);
 
 const NOISE = `float h3(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -544,10 +684,15 @@ function matter(rough: number, metal = 0, wash?: { value: THREE.Vector4 }) {
       #endif`);
     c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGrain; ${wash ? 'uniform vec4 wash;' : ''} ${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float grain = n3(vGrain * 2.3) * .55 + n3(vGrain * 7.) * .3 + n3(vGrain * 21.) * .15; ${wash ? 'diffuseColor.rgb = mix(diffuseColor.rgb, wash.rgb * (.72 + .7 * dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))), wash.a);' : ''} diffuseColor.rgb *= .66 + grain * .66;`)
+        float grain = n3(vGrain * 2.3) * .55 + n3(vGrain * 7.) * .3 + n3(vGrain * 21.) * .15; ${wash ? 'diffuseColor.rgb = mix(diffuseColor.rgb, wash.rgb * (.72 + .7 * dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))), wash.a);' : ''} diffuseColor.rgb *= .88 + grain * .24;`)
+      // Drawn light: it falls in flat steps with a crisp edge, highlights are held back, and a thin bright line runs along the lit rim.
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { vec3 tone = vec3(.2126, .7152, .0722); float lit = dot(reflectedLight.directDiffuse, tone) / max(.02, dot(material.diffuseColor, tone)), s = lit / .52, step_ = (floor(s) + smoothstep(.36, .54, fract(s))) * .52;
+          reflectedLight.directDiffuse *= min(3., step_ / max(lit, .001)); reflectedLight.directSpecular *= .3; reflectedLight.indirectSpecular *= .55;
+          float rim = pow(1. - max(0., dot(normal, normalize(vViewPosition))), 3.5); reflectedLight.directDiffuse += material.diffuseColor * smoothstep(.42, .55, rim) * smoothstep(.1, .5, lit) * .55; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (grain - .5) * .35, .08, 1.);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1), hx = dFdx(grain), hy = dFdy(grain); vec3 g = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal + g * .16); }`);
+        { vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1), hx = dFdx(grain), hy = dFdy(grain); vec3 g = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal + g * .006); }`);
   };
   return m;
 }
