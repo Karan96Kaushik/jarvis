@@ -27,6 +27,12 @@ export const CONTROLS: Record<Game, { hands: Rows; mouse?: Rows; touch?: Rows; k
     touch: [['Slide a finger', 'Steer'], ['Hold Boost', 'Go faster'], ['Slide up or down', 'Climb, in the ship']],
     keys: [['Left, right', 'Steer (or A, D)'], ['Up, down', 'Climb, in the ship'], ['Space', 'Boost'], ['C', 'Car or ship'], ['P', 'Pause'], ['I', 'Speed figures']],
   },
+  heavyhand: {
+    hands: [['Pinch', 'Pick something up'], ['Flick and open', 'Throw it'], ['Pinch a flying rock', 'Catch it'], ['Make a fist', 'Punch, up close']],
+    mouse: [['Press and hold', 'Pick something up'], ['Flick and let go', 'Throw it'], ['Press on a flying rock', 'Catch it'], ['Click a close giant', 'Punch it']],
+    touch: [['Hold a finger', 'Pick something up'], ['Flick and let go', 'Throw it'], ['Touch a flying rock', 'Catch it'], ['Tap a close giant', 'Punch it']],
+    keys: [['P', 'Pause'], ['I', 'Speed figures']],
+  },
 };
 /** Work everywhere. */
 export const EVERYWHERE: Rows = [['H', 'This help'], ['F', 'Full screen']];

@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from 'react';
+import { FullScreenButton } from '../components/FullScreen';
+import { Help, HelpButton, QualityChoice, useHelp } from '../components/Help';
+import { GpuClock } from '../gpu';
+import { setHandler, TOUCH } from '../interaction';
+import { loadQuality, saveQuality, type Quality } from '../quality';
+import { useStore } from '../store';
+import { loadBest, saveBest } from './best';
+import { CFG, Fight, type Happening } from './fight';
+import { Grip } from './grip';
+import { Scene } from './scene';
+
+const CAMERA_GAP = 24;   // ms between pictures while the camera runs, leaving graphics time for hand tracking
+const HOW = {
+  camera: ['Pinch to pick something up.', 'Flick your hand at a giant and open it to throw.'],
+  touch: ['Hold a finger on a rock, a boat or a house to pick it up.', 'Flick it at a giant and let go.'],
+  mouse: ['Press and hold on a rock, a boat or a house to pick it up.', 'Flick it at a giant and let go.'],
+};
+const TOLD: Partial<Record<Happening['type'], string>> = { catch: 'Caught', block: 'Blocked', struck: 'That one got you', arm: 'Took its arm off' };
+
+export default function Heavyhand({ onExit }: { onExit: () => void }) {
+  const camera = useStore((s) => s.source) === 'camera', how = camera ? HOW.camera : TOUCH ? HOW.touch : HOW.mouse;
+  const view = useRef<HTMLCanvasElement>(null), count = useRef<HTMLSpanElement>(null), best = useRef<HTMLElement>(null), hint = useRef<HTMLParagraphElement>(null), shout = useRef<HTMLParagraphElement>(null), hearts = useRef<HTMLDivElement>(null), hurt = useRef<HTMLDivElement>(null), debug = useRef<HTMLPreElement>(null);
+  const [fight] = useState(() => { const f = new Fight(); f.best = loadBest(); return f; }), [grip] = useState(() => new Grip(fight, camera)), scene = useRef<Scene | null>(null);
+  const [see, setSee] = useState(false), [failed, setFailed] = useState(false), [debugging, setDebugging] = useState(false), [down, setDown] = useState(false);
+  const [help, setHelp] = useHelp(), [quality, setQuality] = useState<Quality>(loadQuality), [paused, setPaused] = useState(false); grip.still = help || paused;
+
+  useEffect(() => {
+    const canvas = view.current!; let world: Scene;
+    try { world = new Scene(canvas, fight, camera, TOUCH || quality === 'fast', quality); } catch (e) { console.error(e); setFailed(true); return; }
+    scene.current = world; grip.eye = world; grip.onPunch = (side) => world.lunge(side); setHandler(grip);
+    if (import.meta.env.DEV) Object.assign(window, { heavyhand: { fight, grip, world } });   // for testing in the console
+    const clock = new GpuClock(canvas.getContext('webgl2')), text = (el: HTMLElement | null, t: string) => { if (el && el.textContent !== t) el.textContent = t; };
+    let last = 0, told = 0, shown = 0, frames = 0, spent = 0, until = 0, resized = false; const say = (t: string, ms: number) => { text(shout.current, t); until = performance.now() + ms; };
+    const show = world.show.bind(world);
+    world.show = (e) => { show(e); const t = e.type === 'wave' ? `Wave ${e.size}` : e.type === 'fell' && e.size > 1.4 ? 'The elder is down' : e.type === 'hit' && e.zone === 'head' ? 'Right on the head' : TOLD[e.type]; if (t && !fight.over) say(t, e.type === 'wave' ? 1900 : 900); if (e.type === 'struck' && hurt.current) { hurt.current.classList.remove('on'); void hurt.current.offsetWidth; hurt.current.classList.add('on'); } if (e.type === 'down') { saveBest(fight.best); setDown(true); until = 0; } };
+    grip.frame = (now) => {
+      if (camera && now - last < CAMERA_GAP) return; const gap = now - (last || now), dt = Math.min(gap / 1000, .1), began = performance.now(); last = now;
+      // While paused the last picture simply stays up, and is drawn again only if the window changes.
+      if (grip.still) { if (resized) { resized = false; world.frame(0, grip.read(0)); } shown = now; frames = spent = 0; return; }
+      const hands = grip.read(dt); fight.step(dt * world.tempo); if (debug.current) clock.begin(); world.frame(dt, hands); clock.end(); frames++; spent += performance.now() - began;
+      if (now - told > 90) {
+        told = now; text(count.current, String(fight.felled)); text(best.current, fight.best > 0 ? `felled, best ${fight.best}` : 'felled');
+        [...hearts.current?.children ?? []].forEach((el, i) => el.toggleAttribute('data-lost', i >= fight.hearts)); hearts.current?.setAttribute('aria-label', `${fight.hearts} of ${CFG.hearts} stones left`);
+        if (shout.current) shout.current.style.opacity = now < until ? '1' : '0';
+        if (hint.current) { text(hint.current, how[fight.begun ? 1 : 0]); hint.current.style.opacity = grip.flung > 3 || fight.over ? '0' : '1'; }
+      }
+      if (now - shown > 500) { const l = world.load(); if (debug.current) debug.current.textContent = `Picture   ${(frames / (now - shown) * 1000).toFixed(0)} fps, ${(spent / frames).toFixed(1)} ms of processor each\nGraphics  ${clock.text}\nDrawing   ${l.calls} calls, ${l.triangles.toLocaleString('en-GB')} triangles, sharpness ${l.ratio.toFixed(2)}, quality ${l.level}\nFight     ${fight.giants.length} giants, ${fight.things.length} things, ${l.bits} pieces`; shown = now; frames = spent = 0; }
+    };
+    const key = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'p') setPaused((p) => !p); if (k === 'i') setDebugging((on) => !on); };
+    const move = (e: PointerEvent) => { if (e.pointerType !== 'touch') grip.pointAt({ x: e.clientX, y: e.clientY }); }, away = () => grip.pointAt(null), resize = () => { world.resize(); resized = true; }, menu = (e: Event) => e.preventDefault(), leave = () => { saveBest(fight.best); if (document.hidden) setPaused(true); };
+    addEventListener('keydown', key); addEventListener('resize', resize); addEventListener('pagehide', leave); document.addEventListener('visibilitychange', leave); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerleave', away); canvas.addEventListener('contextmenu', menu);
+    return () => {
+      saveBest(fight.best); grip.frame = undefined; setHandler(null); grip.eye = null; scene.current = null; world.dispose();
+      removeEventListener('keydown', key); removeEventListener('resize', resize); removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', leave); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', away); canvas.removeEventListener('contextmenu', menu);
+    };
+  }, [fight, grip, camera, quality, how]);
+  useEffect(() => { if (scene.current) scene.current.clear = see; }, [see, quality]);
+
+  return (
+    <>
+      <canvas key={quality} ref={view} className="heavyhand-view" aria-label="The harbour, seen from a giant's eyes" />
+      <div ref={hurt} className="hurt" aria-hidden="true" />
+      <header className="race-top">
+        <button data-tap onClick={onExit}>Menu</button><span className="spacer" />
+        {camera && <button data-tap onClick={() => setSee(!see)}>{see ? 'Hide camera' : 'Show camera'}</button>}
+        <button data-tap title="Pause (P)" onClick={() => setPaused(true)}>Pause</button><FullScreenButton /><HelpButton onOpen={() => setHelp(true)} />
+      </header>
+      {debugging && <pre ref={debug} className="debug">Measuring...</pre>}
+      <p ref={shout} className="race-combo" style={{ opacity: 0 }} role="status" />
+      <p ref={hint} className="race-hint">{failed ? 'This browser could not start 3D graphics.' : how[0]}</p>
+      <div ref={hearts} className="stones" role="img">{Array.from({ length: CFG.hearts }, (_, i) => <i key={i} />)}</div>
+      <p className="race-count"><span ref={count}>0</span><small ref={best}>felled</small></p>
+      {down && !help && <section className="paused"><p>You are down</p><span>{`${fight.felled} felled, reached wave ${fight.wave}`}</span><button data-tap className="primary" onClick={() => { fight.reset(); setDown(false); }}>Get up again</button></section>}
+      {paused && !help && <section className="paused"><p>Paused</p><button data-tap className="primary" onClick={() => setPaused(false)}>Carry on</button></section>}
+      {help && <Help game="heavyhand" onClose={() => setHelp(false)}><QualityChoice value={quality} onChange={(q) => { saveQuality(q); setQuality(q); }} /></Help>}
+    </>
+  );
+}

@@ -31,3 +31,13 @@ Play it with a real camera and tune the values at the top of `builder.ts` and `w
 | Sound | None | Engine and crashes |
 
 Next: drive it with a real camera, then tune the values at the top of `pilot.ts`.
+
+## Heavyhand
+
+| Part | Done | Could come next |
+| --- | --- | --- |
+| Throwing | Rocks, trees, carts, boats, houses, bells, exploding barrels, small giants; catching, blocking, punching | Two-handed lifts, tearing off a giant's arm to throw |
+| Giants | Waders, slingers that throw back, elders, waves | More kinds, damage that shows |
+| Sound | None | Footsteps, impacts, the bell |
+
+Next: play it with a real camera, then tune the values at the top of `grip.ts`. So far it was checked with a mouse and simulated hands.

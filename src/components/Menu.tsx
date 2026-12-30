@@ -4,6 +4,7 @@ import { TOUCH } from '../interaction';
 import { Icon } from '../rustbloom/icons';
 import { progress } from '../rustbloom/table';
 import { useStore, type Game, type Input } from '../store';
+import { loadBest as loadFelled } from '../heavyhand/best';
 import { loadBest } from '../wrecklight/best';
 import { Rings } from './Core';
 import { FullScreenButton } from './FullScreen';
@@ -13,9 +14,10 @@ const GAMES: { id: Game; name: string; pitch: string; other: Input; otherLabel: 
   { id: 'rustbloom', name: 'RUSTBLOOM', pitch: 'Four things are left in a drowned city. Combine them and grow it back.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
   { id: 'palmstead', name: 'PALMSTEAD', pitch: 'A floating island to build on and break. No score, no rules.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
   { id: 'wrecklight', name: 'WRECKLIGHT', pitch: 'A road through deep space, and a lot of things in the way. Hit them.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with keys' },
+  { id: 'heavyhand', name: 'HEAVYHAND', pitch: 'You are the hill giant. The sea giants are coming, so throw the harbour at them.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
 ];
 
-/** Real pictures of the two 3D games; the other two are drawn from their own parts. */
+/** Real pictures of the 3D games; the other two are drawn from their own parts. */
 function Art({ game }: { game: Game }) {
   return (
     <div className="art" aria-hidden="true">
@@ -29,8 +31,8 @@ export function Menu({ onStart, onCancel }: { onStart: (game: Game, input: Input
   const phase = useStore((s) => s.phase), message = useStore((s) => s.message), error = useStore((s) => s.error), chosen = useStore((s) => s.game);
   const busy = phase === 'loading';
   const done = useMemo<Partial<Record<Game, string>>>(() => {
-    const { count, total } = progress(), best = loadBest();
-    return { rustbloom: count > 4 ? `${count} of ${total} found` : '', wrecklight: best > 2 ? `Best run ${best}` : '' };
+    const { count, total } = progress(), best = loadBest(), felled = loadFelled();
+    return { rustbloom: count > 4 ? `${count} of ${total} found` : '', wrecklight: best > 2 ? `Best run ${best}` : '', heavyhand: felled ? `Most felled ${felled}` : '' };
   }, []);
   return (
     <section className="menu" aria-busy={busy}>

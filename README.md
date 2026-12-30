@@ -1,11 +1,12 @@
-# JARVIS, Rustbloom, Palmstead and Wrecklight
+# JARVIS, Rustbloom, Palmstead, Wrecklight and Heavyhand
 
-Four things to do with your hands in front of a webcam, chosen from the main menu:
+Five things to do with your hands in front of a webcam, chosen from the main menu:
 
 - **JARVIS**: a heads-up display with hand, head and eye tracking. The assistant and most panels are dummies.
 - **Rustbloom**: combine rain, scrap, spark and spore to grow a drowned city back. Uses hands only, so the face model is not loaded.
 - **Palmstead**: build a city on a floating island, then break it. No score and no rules. Uses hands only.
 - **Wrecklight**: drive a car or a spaceship along a road through space and smash whatever is in the way. Uses hands only.
+- **Heavyhand**: see through the eyes of a stone hill giant and throw a harbour village at the sea giants wading ashore. Uses hands only.
 
 ```bash
 npm install
@@ -21,7 +22,7 @@ a key. Calibrate gaze again after switching, because the screen area changes.
 Press `H`, or the `?` button, in any of them for its controls. Starting the camera can be cancelled. If the camera stops, or
 JARVIS or Rustbloom sees no hands for five seconds, a message says so.
 
-In Palmstead and Wrecklight the help panel also sets **picture quality**: Auto adjusts itself, Best keeps everything on, and
+In Palmstead, Wrecklight and Heavyhand the help panel also sets **picture quality**: Auto adjusts itself, Best keeps everything on, and
 Fast leaves out the costly effects. The choice is saved in the browser.
 
 ## JARVIS controls
@@ -108,6 +109,22 @@ exposure and glow, blur that follows real movement, a wet road that reflects wha
 fire that cools into smoke, and vehicles that dent and shed parts. Everything is made in code, so there are no models or
 textures to download. If the picture falls below about 50 a second it lowers sharpness first, then reflections and blur.
 
+## Heavyhand controls
+
+An original game: its giants, setting and rules were made for this app.
+
+| Do this | With hands | With a mouse or finger |
+| --- | --- | --- |
+| Pick something up | Pinch it | Press and hold it |
+| Throw | Flick and open your hand | Flick and let go |
+| Set it down | Open your hand while still | Let go while still |
+| Catch a rock thrown at you | Pinch it in its yellow ring | Press on it |
+| Punch a giant up close | Make a fist | Click or tap it |
+
+Nobody comes until you first pick something up. Heads take double damage, legs trip, and a heavy hit on an arm knocks it off.
+Barrels explode, bells stun, and small giants can be picked up and thrown. Whatever you are holding blocks one blow. Five
+blows and you are down; each wave cleared gives one back. An elder comes every fourth wave. `P` pauses and `I` shows speed figures.
+
 ## Where things are
 
 | File | Job |
@@ -134,10 +151,13 @@ textures to download. If the picture falls below about 50 a second it lowers sha
 | `src/wrecklight/space.ts` | Wrecklight's 3D view, crashes and camera. Tuning values are at the top |
 | `src/wrecklight/models.ts`, `surfaces.ts` | Vehicles and scenery; paint, road, fire and light trails |
 | `src/wrecklight/lens.ts` | Glow, motion blur, colour and the quality levels |
+| `src/heavyhand/fight.ts` | Heavyhand's things, giants, throws and waves, with no screen code. `npm run check` tests it |
+| `src/heavyhand/grip.ts` | Turns hands, mouse and touch into grabbing, throwing and punching. Tuning values are at the top |
+| `src/heavyhand/scene.ts`, `models.ts` | Heavyhand's 3D view, and the shapes in it |
 | `src/quality.ts`, `gpu.ts` | The picture quality setting; graphics time per picture, shown by `D` and `I` where the browser allows |
 | `src/controls.ts`, `src/components/Help.tsx` | The controls listed in the help panel and on the menu |
 | `src/components/Safety.tsx` | Loading, camera trouble and crash messages |
-| `public/menu/` | Pictures of Palmstead and Wrecklight for the menu, taken from the games |
+| `public/menu/` | Pictures of the 3D games for the menu, taken from the games |
 | `src/interaction.ts` | Turns pinches and gaze into drags, taps and focus |
 | `src/overlay.ts` | Everything drawn on the canvas |
 | `src/components/panels.tsx` | The panels. Add one by wrapping content in `<Panel>` |

@@ -96,7 +96,7 @@ function drawHand(g: G, h: Hand, now: number, bright: boolean) {
 }
 
 /** Drawn above the panels: hands, sight lines and the gaze marker. */
-export function drawFront(g: G, frame: Frame, now: number, bright = false) {
+export function drawFront(g: G, frame: Frame, now: number, bright = false, ringOnly = false) {
   const f = frame.face;
   if (f) {
     for (const e of f.eyes) if (e.open > .4) {
@@ -110,5 +110,9 @@ export function drawFront(g: G, frame: Frame, now: number, bright = false) {
     arc(g, f.gaze, 22, now / 700 + Math.PI, now / 700 + Math.PI + 2.2, ACID, 1.5);
     g.fillStyle = ACID; g.fillRect(x - 5, y - .5, 10, 1); g.fillRect(x - .5, y - 5, 1, 10);
   }
-  for (const h of frame.hands) drawHand(g, h, now, bright);
+  for (const h of frame.hands) {
+    if (!ringOnly) { drawHand(g, h, now, bright); continue; }
+    // Heavyhand draws the hands itself, so all that is needed here is where a pinch would land.
+    arc(g, h.cursor, 13, 0, 7, '#1c1a3088', 4); arc(g, h.cursor, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(.02, h.closeness), h.pinched ? ACID : BONE, 2);
+  }
 }
