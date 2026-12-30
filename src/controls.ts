@@ -27,6 +27,12 @@ export const CONTROLS: Record<Game, { hands: Rows; mouse?: Rows; touch?: Rows; k
     touch: [['Slide a finger', 'Steer'], ['Hold Boost', 'Go faster'], ['Slide up or down', 'Climb, in the ship']],
     keys: [['Left, right', 'Steer (or A, D)'], ['Up, down', 'Climb, in the ship'], ['Space', 'Boost'], ['C', 'Car or ship'], ['P', 'Pause'], ['I', 'Speed figures']],
   },
+  galehook: {
+    hands: [['Pinch or grab', 'Throw a line'], ['Keep holding', 'Swing on it'], ['Open your hand', 'Let go and fly'], ['Hold a glowing bolt', 'Work it loose'], ['Open on gold', 'Pull it out']],
+    mouse: [['Press and hold', 'Throw a line and swing'], ['Let go', 'Fly'], ['Right button', 'Throw a second line'], ['Hold a glowing bolt', 'Work it loose'], ['Let go on gold', 'Pull it out'], ['Point left or right', 'Lean that way']],
+    touch: [['Press and hold', 'Throw a line and swing'], ['Lift your finger', 'Fly'], ['Second finger', 'Throw a second line'], ['Hold a glowing bolt', 'Work it loose'], ['Lift on gold', 'Pull it out']],
+    keys: [['P', 'Pause'], ['M', 'Sound on or off'], ['N', 'Music on or off'], ['I', 'Speed figures']],
+  },
   heavyhand: {
     hands: [['Pinch', 'Grab an object'], ['Flick and open', 'Throw at the nape'], ['Pinch a boulder', 'Catch Beast pitch'], ['Make a fist', 'Hardened Punch'], ['Punch on the white ring', 'Counter a blow']],
     mouse: [['Press and hold', 'Grab an object'], ['Flick and let go', 'Throw at the nape'], ['Press on a boulder', 'Catch Beast pitch'], ['Click a close Titan', 'Hardened Punch'], ['Punch on the white ring', 'Counter a blow']],

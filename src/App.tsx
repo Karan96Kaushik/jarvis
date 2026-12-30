@@ -10,8 +10,9 @@ import { useStore, type Game } from './store';
 /** Loaded only when chosen, because the 3D engine is large. */
 const Palmstead = lazy(() => import('./palmstead/Palmstead'));
 const Wrecklight = lazy(() => import('./wrecklight/Wrecklight'));
+const Galehook = lazy(() => import('./galehook/Galehook'));
 const Heavyhand = lazy(() => import('./heavyhand/Heavyhand'));
-const NAMES: Record<Game, string> = { jarvis: 'JARVIS', rustbloom: 'Rustbloom', palmstead: 'Palmstead', wrecklight: 'Wrecklight', heavyhand: 'Attack on Titan' };
+const NAMES: Record<Game, string> = { jarvis: 'JARVIS', rustbloom: 'Rustbloom', palmstead: 'Palmstead', wrecklight: 'Wrecklight', galehook: 'Galehook', heavyhand: 'Attack on Titan' };
 
 export function App() {
   const video = useRef<HTMLVideoElement>(null), back = useRef<HTMLCanvasElement>(null), front = useRef<HTMLCanvasElement>(null);
@@ -27,7 +28,7 @@ export function App() {
 
   useFullScreenKey();
   const running = phase === 'running' && !!engine && !!game, exit = () => engine?.stop();
-  useEffect(() => { document.title = running ? NAMES[game] : 'Hands on: JARVIS, Rustbloom, Palmstead, Wrecklight, Attack on Titan'; }, [running, game]);
+  useEffect(() => { document.title = running ? NAMES[game] : 'Hands on: JARVIS, Rustbloom, Palmstead, Wrecklight, Galehook, Attack on Titan'; }, [running, game]);
   return (
     <main className={`stage ${source ?? 'idle'} ${running ? game : ''}`}>
       <video ref={video} playsInline muted aria-hidden="true" />
@@ -37,7 +38,7 @@ export function App() {
         <Safety key={game} onExit={exit}>
           <Suspense fallback={<Waiting name={NAMES[game]} />}>
             {game === 'jarvis' ? <Jarvis engine={engine} /> : game === 'palmstead' ? <Palmstead onExit={exit} />
-              : game === 'wrecklight' ? <Wrecklight onExit={exit} /> : game === 'heavyhand' ? <Heavyhand onExit={exit} /> : <Rustbloom onExit={exit} />}
+              : game === 'wrecklight' ? <Wrecklight onExit={exit} /> : game === 'galehook' ? <Galehook onExit={exit} /> : game === 'heavyhand' ? <Heavyhand onExit={exit} /> : <Rustbloom onExit={exit} />}
           </Suspense>
           <Notice onExit={exit} />
         </Safety>

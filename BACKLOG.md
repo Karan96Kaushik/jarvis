@@ -43,3 +43,14 @@ Next: drive it with a real camera, then tune the values at the top of `pilot.ts`
 | Sound | Footsteps, throws, a break for each material, the bell, giants' voices, sea and wind, music that follows the fight | A volume setting |
 
 Next: play it with a real camera, then tune the values at the top of `grip.ts`. So far it was checked with a mouse and simulated hands.
+
+## Galehook
+
+| Part | Done | Could come next |
+| --- | --- | --- |
+| Flying | Two hooklines, swinging, flings, leaning, kites, Wind, a camera that avoids solid things | Sensitivity settings, a practice hunt |
+| Beasts | Long Meg, the Harbour Pair, the String, Old Toller; beams, shutters, flares, a bell | More kinds, beasts that work together |
+| Hunts | Four with their own skies, one to three lights for time, an all-night watch | Different islands for each hunt |
+| Sound | Wind that follows your speed, lines, bolts, bells, music that follows the hunt | A volume setting |
+
+Next: play it with a real camera, then tune the values at the top of `flight.ts` and `reins.ts`. So far it was checked with a mouse, simulated touch and simulated hands.

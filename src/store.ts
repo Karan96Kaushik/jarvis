@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export type Game = 'jarvis' | 'rustbloom' | 'palmstead' | 'wrecklight' | 'heavyhand';
+export type Game = 'jarvis' | 'rustbloom' | 'palmstead' | 'wrecklight' | 'galehook' | 'heavyhand';
 /** 'demo' is the scripted JARVIS feed; 'mouse' is the other games without tracking. */
 export type Input = 'camera' | 'demo' | 'mouse';
 export type Phase = 'boot' | 'loading' | 'running';

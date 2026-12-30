@@ -1,11 +1,12 @@
-# JARVIS, Rustbloom, Palmstead, Wrecklight and Heavyhand
+# JARVIS, Rustbloom, Palmstead, Wrecklight, Galehook and Heavyhand
 
-Five things to do with your hands in front of a webcam, chosen from the main menu:
+Six things to do with your hands in front of a webcam, chosen from the main menu:
 
 - **JARVIS**: a heads-up display with hand, head and eye tracking. The assistant and most panels are dummies.
 - **Rustbloom**: combine rain, scrap, spark and spore to grow a drowned city back. Uses hands only, so the face model is not loaded.
 - **Palmstead**: build a city on a floating island, then break it. No score and no rules. Uses hands only.
 - **Wrecklight**: drive a car or a spaceship along a road through space and smash whatever is in the way. Uses hands only.
+- **Galehook**: swing through the sky on two hooklines, after lighthouses that have got up and walked away. Uses hands only.
 - **Heavyhand**: see through the eyes of a stone hill giant and throw a harbour village at the sea giants wading ashore. Uses hands only.
 
 ```bash
@@ -24,7 +25,7 @@ a key. Calibrate gaze again after switching, because the screen area changes.
 Press `H`, or the `?` button, in any of them for its controls. Starting the camera can be cancelled. If the camera stops, or
 JARVIS or Rustbloom sees no hands for five seconds, a message says so.
 
-In Palmstead, Wrecklight and Heavyhand the help panel also sets **picture quality**: Auto adjusts itself, Best keeps everything on, and
+In Palmstead, Wrecklight, Galehook and Heavyhand the help panel also sets **picture quality**: Auto adjusts itself, Best keeps everything on, and
 Fast leaves out the costly effects. The choice is saved in the browser.
 
 ## JARVIS controls
@@ -111,6 +112,37 @@ exposure and glow, blur that follows real movement, a wet road that reflects wha
 fire that cools into smoke, and vehicles that dent and shed parts. Everything is made in code, so there are no models or
 textures to download. If the picture falls below about 50 a second it lowers sharpness first, then reflections and blur.
 
+## Galehook controls
+
+An original game: its keeper, beasts, setting, music and rules were made for this app. The lighthouses have walked off into a sea of
+cloud. Swing after them, pull the bolts out of each one, then dive at its lamp to send it back to sleep.
+
+| Do this | With hands | With a mouse | By touch |
+| --- | --- | --- | --- |
+| Throw a line and swing | Pinch, or make a fist, and hold | Press and hold | Press and hold |
+| Let go and fly | Open your hand | Let go | Lift your finger |
+| Throw a second line | Use the other hand | Right button | Second finger |
+| Pull out a bolt | Hold a glowing bolt, open when its ring turns gold | The same, letting go on gold | The same, lifting on gold |
+| Lean | Move your hands left or right | Point left or right | Slide the finger |
+
+Lines catch whatever is nearest to where you point, so aim need not be exact. Bolts have to be close; rock stacks and kites can be far away.
+Let go while swinging up for extra speed. The faster you fly, the sooner a bolt works loose. Let go too early and it stays in, a little
+looser; hold on past gold and the beast throws you off. Losing a bolt makes a beast cover the others for a while.
+
+You have four lives. Light beams, flares, the bell and being thrown each cost one. Clouds never hurt: they bounce you back up, but cost you half your **Wind**,
+which builds with every quick new line and makes everything faster. A coral kite mends one life. An arrow at the edge of the screen points to
+a beast you cannot see, and turns red when it is about to shine.
+
+| Hunt | What is different |
+| --- | --- |
+| Long Meg | Three bolts and one slow beam |
+| The Harbour Pair | Bolts are shuttered until the beast shines |
+| The Long String | Flying buoys that tow you and drop flares |
+| Old Toller | Two rounds of bolts, and a bell: be holding a line when it tolls |
+
+Each hunt opens the next and gives one to three lights for your time. The all-night watch is always open and does not end. `P` pauses, `M` and `N` turn sound
+and music on or off, and `I` shows speed figures. With a camera, warnings and the gold ring last about a third longer.
+
 ## Heavyhand controls
 
 An original game: its giants, setting and rules were made for this app.
@@ -180,6 +212,11 @@ game plays on without it. The depth people stand at and how much they hide are `
 | `src/wrecklight/space.ts` | Wrecklight's 3D view, crashes and camera. Tuning values are at the top |
 | `src/wrecklight/models.ts`, `surfaces.ts` | Vehicles and scenery; paint, road, fire and light trails |
 | `src/wrecklight/lens.ts` | Glow, motion blur, colour and the quality levels |
+| `src/galehook/flight.ts` | Galehook's lines, swinging, bolts and dangers, with no screen code. Tuning values are at the top |
+| `src/galehook/beasts.ts`, `hunts.ts` | How the lighthouses walk and attack; who is out in each hunt, and the words. `npm run check` plays them all |
+| `src/galehook/reins.ts` | Turns hands, mouse and touch into lines |
+| `src/galehook/scene.ts`, `models.ts`, `air.ts` | Galehook's 3D view and camera, the shapes in it, and its skies and clouds |
+| `src/galehook/sound.ts` | Galehook's sounds and music |
 | `src/heavyhand/fight.ts` | Heavyhand's things, giants, throws and waves, with no screen code. `npm run check` tests it |
 | `src/heavyhand/levels.ts` | The levels: place, waves, goal and words. `npm run check` plays them all |
 | `src/heavyhand/grip.ts` | Turns hands, mouse and touch into grabbing, throwing and punching. Tuning values are at the top |
