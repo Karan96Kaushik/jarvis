@@ -28,7 +28,7 @@ export function App() {
 
   useFullScreenKey();
   const running = phase === 'running' && !!engine && !!game, exit = () => engine?.stop();
-  useEffect(() => { document.title = running ? NAMES[game] : 'Hands on: JARVIS, Rustbloom, Palmstead, Wrecklight, Galehook, Attack on Titan'; }, [running, game]);
+  useEffect(() => { document.title = running ? NAMES[game] : 'Hands on: JARVIS, Rustbloom, Palmstead, Wrecklight'; }, [running, game]);
   return (
     <main className={`stage ${source ?? 'idle'} ${running ? game : ''}`}>
       <video ref={video} playsInline muted aria-hidden="true" />

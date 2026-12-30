@@ -1,13 +1,20 @@
-# JARVIS, Rustbloom, Palmstead, Wrecklight, Galehook and Attack on Titan
+# JARVIS, Rustbloom, Palmstead and Wrecklight
 
-Six things to do with your hands in front of a webcam, chosen from the main menu:
+Four things to do with your hands in front of a webcam, chosen from the main menu, and two more in a hidden one:
 
 - **JARVIS**: a heads-up display with hand, head and eye tracking. The assistant and most panels are dummies.
 - **Rustbloom**: combine rain, scrap, spark and spore to grow a drowned city back. Uses hands only, so the face model is not loaded.
 - **Palmstead**: build a city on a floating island, then break it. No score and no rules. Uses hands only.
 - **Wrecklight**: drive a car or a spaceship along a road through space and smash whatever is in the way. Uses hands only.
+
+In the hidden menu:
+
 - **Galehook**: swing through the sky on two hooklines, after lighthouses that have got up and walked away. Uses hands only.
 - **Attack on Titan** (`src/heavyhand/`): see through the eyes of the Attack Titan and throw a walled district at the Titans coming through the gate. Uses hands only.
+
+To open the hidden menu, click or tap the name **JARVIS** on the main menu five times quickly, or add `?hidden` to the address. `Esc` or
+**Main menu** closes it, and leaving either game brings you back to it. It keeps the two games out of sight, not locked: anyone who knows
+the way in can play them. To move a game between the menus, add or remove `hidden: true` in `src/components/Menu.tsx`.
 
 ```bash
 npm install
