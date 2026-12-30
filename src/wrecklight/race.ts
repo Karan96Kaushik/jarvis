@@ -44,7 +44,7 @@ const SEATED = new Set([1, 6]);   // signs with tables inside rather than shelve
 const SIZE: Record<Craft, [number, number, number]> = { car: [1, .55, 2.1], ship: [1.35, .45, 2] };
 /** Half sizes of everything that stands in the street. */
 const STUFF: Record<Exclude<Kind, 'glass'>, [number, number, number]> = {
-  car: [1, .75, 2.1], bus: [1.25, 2.1, 5], person: [.3, .9, .3], lamp: [.16, 3.4, .16], tree: [.3, 2.6, .3], post: [.3, .8, .3], bin: [.32, .5, .32],
+  car: [1, .75, 2.1], bus: [1.25, 1.65, 5], person: [.3, .9, .3], lamp: [.16, 3.4, .16], tree: [.3, 2.6, .3], post: [.3, .8, .3], bin: [.32, .5, .32],
   bench: [.35, .45, .9], cone: [.22, .36, .22], barrier: [1.1, .5, .22], table: [.55, .5, .55], shelf: [.42, 1, 1.5], stall: [1.25, 1.25, .9],
 };
 const BREAKS = new Set<Kind>(['glass', 'shelf', 'stall']);

@@ -3,12 +3,13 @@ import { Puffs } from '../palmstead/effects';
 import { Batch, tint } from '../palmstead/shapes';
 import type { Quality } from '../quality';
 import { Lens } from './lens';
+import type { Kit } from './kit';
 import * as model from './models';
 import { CFG as ROAD, SIGNS, type Happening, type Race, type Thing } from './race';
-import { facade, Flames, glass, ground, jet, JUNCTIONS, lit, noise, ROOMS, sign, solid, type Shared } from './surfaces';
+import { facade, Flames, folk, glass, ground, jet, JUNCTIONS, lit, noise, ROOMS, sign, solid, type Shared } from './surfaces';
 
-/** Values worth tuning. `shake` is how much of each knock reaches the camera, `kick` how much the view widens during a boost, `close` how many metres away the plainer models take over. */
-const CFG = { shards: 420, shardsPhone: 200, bend: .00042, hill: .00008, fov: 54, slow: 20.5, slowCamera: 42, shutter: .0045, shake: .45, kick: 4, close: 70, closePhone: 18 };
+/** Values worth tuning. `shake` is how much of each knock reaches the camera, `kick` how much the view widens during a boost, `close` how many metres away the plainer models take over. `person` is the same for people: first the plainer ones, then the plainest, which have no shadow or reflection. */
+const CFG = { shards: 420, shardsPhone: 200, bend: .00042, hill: .00008, fov: 54, slow: 20.5, slowCamera: 42, shutter: .0045, shake: .45, kick: 4, close: 70, closePhone: 18, person: [32, 60], personPhone: [12, 42] };
 /** The light shifts a little from one district to the next. */
 const DISTRICTS = [{ haze: '#e9b88c', sky: '#ffffff' }, { haze: '#dfab93', sky: '#fff0ea' }, { haze: '#d8bd9d', sky: '#f4f6ff' }];
 const EDGE = '#ffb46a', HERO = '#e8330f', PAINT = ['#d8d3c8', '#2c3a44', '#9c1f14', '#23607a', '#8f959a', '#1f4a34', '#d99a1c', '#191b1f'];
@@ -24,9 +25,11 @@ type Shard = { kind: Piece; x: number; y: number; z: number; vx: number; vy: num
 type Spark = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; colour: string };
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), E = new THREE.Euler(), A = new THREE.Vector3(), X = new THREE.Vector3(0, 0, 1);
 const STUFF = ['lamp', 'tree', 'post', 'bin', 'bench', 'cone', 'barrier', 'table', 'shelf', 'stall'] as const;
-/** What also comes as a plainer model for further away. */
-const BUSY = ['lamp', 'tree', 'bench', 'table', 'shelf', 'stall'] as const;
-type Solid = typeof STUFF[number] | Piece | 'coupe' | 'van' | 'bus' | 'hero' | 'ship' | 'frame' | 'gable' | 'hall';
+/** What also comes as a plainer model for further away. Cars keep the better one for longer. */
+const CARS = ['saloon', 'suv', 'taxi', 'bus'] as const, BUSY = [...CARS, 'lamp', 'tree', 'bench', 'table', 'shelf', 'stall'] as const;
+type Solid = typeof STUFF[number] | typeof CARS[number] | Piece | 'hero' | 'ship' | 'frame' | 'gable' | 'hall';
+/** Slight differences in how the same clothes look on different people, as if washed more or less often. */
+const WASH = ['#ffffff', '#c9c4bd', '#e6eaf2', '#a9a6a6', '#f2e2d2', '#cfd8cf'];
 
 /** Draws a race. The city is straight; the shaders curve it with distance, so a bend costs nothing. */
 export class Street {
@@ -34,7 +37,7 @@ export class Street {
   private shared: Shared = { bend: { value: new THREE.Vector2() }, flip: { value: 1 }, far: { value: 0 }, lamps: { value: 0 }, haze: { value: new THREE.Color(DISTRICTS[0].haze) }, edge: { value: new THREE.Color(EDGE) }, noise: { value: noise() }, rooms: { value: Array.from({ length: ROOMS }, () => new THREE.Vector4()) } };
   private heat = { value: 0 }; private time = { value: 0 }; private me = { value: new THREE.Vector3() }; private sides = { value: Array.from({ length: JUNCTIONS }, () => 9999) };
   private mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private road: THREE.Mesh; private own: Record<string, THREE.IUniform>;
-  private solids: Record<Solid, Batch>; private plain: Record<typeof BUSY[number], Batch>; private folk: Batch[]; private shade: Batch; private walls: Batch; private panes: Batch; private vaults: Batch; private signs: Batch; private sparks: Batch; private marks: Batch; private flames: Flames; private glow: Puffs;
+  private solids: Record<Solid, Batch>; private plain: Record<typeof BUSY[number], Batch>; private folk: Batch[]; private moves: ReturnType<typeof folk>; private shade: Batch; private walls: Batch; private panes: Batch; private vaults: Batch; private signs: Batch; private sparks: Batch; private marks: Batch; private flames: Flames; private glow: Puffs;
   private dome: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private env: THREE.WebGLRenderTarget; private sky: THREE.WebGLRenderTarget; private jets: THREE.Mesh[] = [];
   private shards: Shard[] = []; private hot: Spark[] = []; private scars: { x: number; z: number; w: number; l: number; turn: number }[] = [];
   private skyline: { x: number; z: number; hx: number; hz: number; h: number; style: number; colour: string }[] = [];
@@ -44,7 +47,7 @@ export class Street {
   private ratio: number; private most: number; private gaps = { sum: 0, n: 0, before: 0, undo: () => {}, done: false }; private level: number;
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  constructor(canvas: HTMLCanvasElement, private race: Race, private seeing: boolean, private phone: boolean, quality: Quality = 'auto') {
+  constructor(canvas: HTMLCanvasElement, private kit: Kit, private race: Race, private seeing: boolean, private phone: boolean, quality: Quality = 'auto') {
     this.gaps.done = quality === 'best';
     this.gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' });
     this.gl.toneMapping = THREE.NoToneMapping; this.gl.info.autoReset = false; this.gl.shadowMap.enabled = true; this.gl.shadowMap.autoUpdate = false;
@@ -64,12 +67,14 @@ export class Street {
 
     const m = solid(shared), batch = (g: THREE.BufferGeometry, most: number, casts = true) => new Batch(g, m, most, scene, casts);
     this.solids = {
-      lamp: batch(model.lamp(), 40), tree: batch(model.tree(), 70), post: batch(model.post(), 16), bin: batch(model.bin(), 40), bench: batch(model.bench(), 40), cone: batch(model.cone(), 30), barrier: batch(model.barrier(), 12), table: batch(model.table(), 60), shelf: batch(model.shelf(), 60), stall: batch(model.stall(), 40),
-      coupe: batch(model.coupe(), 20), van: batch(model.van(), 16), bus: batch(model.bus(), 8), hero: batch(model.hero(), 1), ship: batch(model.ship(), 1), frame: batch(model.frame(), 160), gable: batch(model.gable(), 60), hall: batch(model.hall(), 2),
-      chunk: batch(model.chunk(), 260, !plain), sheet: batch(model.sheet(), 90, !plain), wheel: batch(model.wheel(), 40), sliver: batch(model.sliver(), 300, false),
+      lamp: batch(kit.model('lamp'), 40), tree: batch(model.tree(), 70), post: batch(kit.model('post'), 16), bin: batch(kit.model('bin'), 40), bench: batch(kit.model('bench'), 40), cone: batch(kit.model('cone'), 30), barrier: batch(kit.model('barrier'), 12), table: batch(model.table(kit), 60), shelf: batch(model.shelf(kit), 60), stall: batch(model.stall(kit), 40),
+      saloon: batch(kit.model('saloon'), 16), suv: batch(kit.model('suv'), 16), taxi: batch(kit.model('taxi'), 16), bus: batch(kit.model('bus'), 8), hero: batch(kit.model('hero'), 1), ship: batch(model.ship(), 1), frame: batch(model.frame(), 160), gable: batch(model.gable(), 60), hall: batch(model.hall(), 2),
+      chunk: batch(model.chunk(), 260, !plain), sheet: batch(model.sheet(), 90, !plain), wheel: batch(kit.model('wheel'), 40), sliver: batch(model.sliver(), 300, false),
     };
-    const cloth = solid(shared, true); const { PLAIN } = model; this.folk = [model.person(false), model.person(true), PLAIN.person(false), PLAIN.person(true)].map((g) => new Batch(g, cloth, 110, scene));
-    this.plain = { lamp: batch(PLAIN.lamp(), 40), tree: batch(PLAIN.tree(), 80), bench: batch(PLAIN.bench(), 40, false), table: batch(PLAIN.table(), 60, false), shelf: batch(PLAIN.shelf(), 60, false), stall: batch(PLAIN.stall(), 40, false) };
+    // Everyone three times over: as they look close by, further off, and in the distance.
+    this.moves = folk(shared, kit); this.folk = [0, 1, 2].flatMap((level) => kit.crowd.people.map((_, who) => { const b = new Batch(kit.person(who, level), this.moves.cloth, 50, scene, level < 2); b.mesh.customDepthMaterial = this.moves.shadow; return b; }));
+    const { PLAIN } = model, far = (name: Parameters<Kit['model']>[0], most: number, casts = true) => batch(kit.model(name, true), most, casts);
+    this.plain = { saloon: far('saloon', 16), suv: far('suv', 16), taxi: far('taxi', 16), bus: far('bus', 8), lamp: far('lamp', 40), tree: batch(PLAIN.tree(), 80), bench: far('bench', 40, false), table: batch(PLAIN.table(kit), 60, false), shelf: batch(PLAIN.shelf(), 60, false), stall: batch(PLAIN.stall(kit), 40, false) };
     this.walls = new Batch(model.block(), facade(shared), 340, scene); this.signs = new Batch(new THREE.PlaneGeometry(1, 1), sign(shared, SIGNS), 24, scene, false); this.signs.mesh.receiveShadow = false;
     const clear = glass(shared); this.panes = new Batch(model.pane(), clear, 160, scene, false); this.vaults = new Batch(model.vault(), clear, 2, scene, false); this.panes.mesh.renderOrder = this.vaults.mesh.renderOrder = 3; this.panes.mesh.receiveShadow = this.vaults.mesh.receiveShadow = false;
     this.sparks = new Batch(new THREE.BoxGeometry(1, 1, 1), lit(shared, 6), 260, scene, false); this.sparks.mesh.receiveShadow = false; this.sparks.mesh.renderOrder = 4;
@@ -162,22 +167,24 @@ export class Street {
   }
 
   private things(dt: number, go: number) {
-    const { solids, plain, race, folk, panes, shade } = this, lights: [number, number, number, number, string, number][] = [], all = [...Object.values(solids), ...Object.values(plain), ...folk, panes, shade], close = this.phone || this.seeing ? CFG.closePhone : CFG.close;
+    const { solids, plain, race, folk, panes, shade } = this, lights: [number, number, number, number, string, number][] = [], all = [...Object.values(solids), ...Object.values(plain), ...folk, panes, shade], light = this.phone || this.seeing, close = light ? CFG.closePhone : CFG.close, [clear, seen] = light ? CFG.personPhone : CFG.person;
     all.forEach((b) => b.start()); this.town(go);
     for (const t of race.things) {
       if (t.z < -ROAD.ahead) continue;
       if (t.kind === 'person') {
-        const how = t.loose ? (Math.abs(t.vz) + Math.abs(t.vy) > 1.5 ? 3 : 0) : t.flee > 0 ? 2 : Math.hypot(t.vx, t.vz) > .1 ? 1 : 0, step = t.loose ? race.time * 11 : how ? t.stride * (how > 1 ? 3 : 4.4) : race.time * 1.3 + t.nerve; Q.setFromEuler(E.set(t.turn, t.face, 0, 'YXZ'));
+        // Someone lying in the road keeps still. Otherwise their feet keep up with the ground, or they stand and breathe.
+        const { people } = this.kit.crowd, who = t.colour % people.length, { stride } = people[who], how = t.loose ? (t.y > .45 || t.vy > 1 ? 3 : 4) : t.flee > 0 ? 2 : Math.hypot(t.vx, t.vz) > .1 ? 1 : 0;
+        const step = t.loose ? race.time * 9 + t.colour : how ? t.stride * Math.PI * 2 / (how > 1 ? stride.run : stride.walk) : race.time * 2.3 + t.stride; Q.setFromEuler(E.set(t.turn, t.face, 0, 'YXZ'));
         if (t.z > -60 && t.y < 1.2) shade.add(t.x, .04, t.z, .8, 1, t.loose ? 1.5 : .8, '#ffffff', t.face);
-        folk[t.colour % 2 + (t.z < -close ? 2 : 0)].pose(V.set(t.x, t.y, t.z), Q, S.setScalar(.93 + fixed(t.colour) * .12), COATS[t.colour % 24], how * 10 + ((step + t.colour) % 6.28318));
+        folk[who + (t.z > -clear ? 0 : t.z > -seen ? 1 : 2) * people.length].pose(V.set(t.x, t.y, t.z), Q, S.setScalar(.95 + fixed(t.colour + who) * .09), WASH[Math.floor(t.colour / people.length) % WASH.length], who * 100 + how * 10 + step % 6.28318);
       } else if (t.kind === 'car' || t.kind === 'bus') {
-        const b = t.kind === 'bus' ? solids.bus : t.colour % 3 === 1 ? solids.van : solids.coupe, near = t.z > -120, c = Math.cos(t.face), s = Math.sin(t.face); b.add(t.x, t.y, t.z, 1, 1, 1, PAINT[t.colour % 8], t.face, t.loose ? (t.kind === 'bus' ? .03 : .3) : 0); if (t.z > -110) shade.add(t.x, .04, t.z, t.kind === 'bus' ? 3.6 : 2.9, 1, t.kind === 'bus' ? 12 : 5.6, '#ffffff', t.face);
-        if (!t.loose && near) { const l = Math.max(t.hx, t.hz) + .12, w = t.kind === 'bus' ? .86 : .68; for (const d of [-w, w]) { lights.push([t.x + c * d + s * l, t.y - .1, t.z - s * d + c * l, .7, '#ff2a1c', .4]); if (c < .3) lights.push([t.x + c * d - s * l, t.y - .15, t.z - s * d - c * l, 1, '#fff0d8', .5]); } }
+        const name = t.kind === 'bus' ? 'bus' : t.colour % 5 === 4 ? 'taxi' : t.colour % 2 ? 'suv' : 'saloon', b = (t.z < -close * 1.6 && !t.loose ? plain : solids)[name], near = t.z > -120, c = Math.cos(t.face), s = Math.sin(t.face); b.add(t.x, t.y, t.z, 1, 1, 1, PAINT[t.colour % 8], t.face, t.loose ? (t.kind === 'bus' ? .03 : .3) : 0); if (t.z > -110) shade.add(t.x, .04, t.z, t.kind === 'bus' ? 3.6 : 2.9, 1, t.kind === 'bus' ? 12 : 5.6, '#ffffff', t.face);
+        if (!t.loose && near) { const bus = t.kind === 'bus', l = Math.max(t.hx, t.hz) + (bus ? .05 : -.08), w = bus ? .95 : .6; for (const d of [-w, w]) { lights.push([t.x + c * d + s * l, bus ? 1.1 : .78, t.z - s * d + c * l, .7, '#ff2a1c', .4]); if (c < .3) lights.push([t.x + c * d - s * l, bus ? .8 : .58, t.z - s * d - c * l, 1, '#fff0d8', .5]); } }
         else if (t.loose && t.z > -70 && Math.random() < dt * 9) this.dust(t.x + rnd(.4), t.y + .5, t.z - c, 0, .7);
       } else if (t.kind === 'glass') { const turn = t.hz > t.hx ? Math.PI / 2 : 0, wide = Math.max(t.hx, t.hz) / 1.36; solids.frame.add(t.x, t.y, t.z, wide, 1, 1, '#ffffff', turn); panes.add(t.x, t.y, t.z, wide, 1, 1, '#ffffff', turn); }
       else {
         Q.setFromEuler(E.set(t.turn, t.face, 0, t.loose ? 'XYZ' : 'YXZ')); const size = t.kind === 'tree' ? .85 + fixed(t.colour) * .3 : 1; (t.z < -close && t.kind in plain ? plain[t.kind as keyof typeof plain] : solids[t.kind]).pose(V.set(t.x, t.y * (t.loose ? 1 : size), t.z), Q, S.setScalar(size), t.kind === 'stall' ? AWNING[t.colour % 4] : COATS[t.colour % 24]);
-        if (t.kind === 'lamp' && !t.loose && t.z > -170) lights.push([t.x - Math.cos(t.face) * 1.7, 6.75, t.z, 1.7, '#ffbf78', .5]);
+        if (t.kind === 'lamp' && !t.loose && t.z > -170) lights.push([t.x - Math.cos(t.face) * 1.75, 6.42, t.z, 1.7, '#ffbf78', .5]);
       }
     }
     for (const b of this.shards) solids[b.kind].pose(V.set(b.x, b.y, b.z), b.q, S.copy(b.s).multiplyScalar(Math.min(1, b.life * 2.5, Math.max(.05, (5 - b.z) / 7))), b.colour);
@@ -189,17 +196,20 @@ export class Street {
   private hero(dt: number) {
     const { race, solids } = this, flying = race.craft === 'ship', push = (race.speed - this.was) / Math.max(dt, .004); this.was = race.speed;
     this.roll += (clamp(-race.vx * (flying ? .045 : -.007), -.5, .5) - this.roll) * ease(7, dt); this.pitch += (clamp(push * .0016, -.03, .03) - this.pitch) * ease(5, dt); this.yaw += (-Math.atan2(race.vx, Math.max(race.speed, 7)) * .85 - this.yaw) * ease(12, dt);
-    this.sinking += (-this.sink * 190 - this.sinking * 17) * dt; this.sink = clamp(this.sink + this.sinking * dt, -.08, .08); this.spin -= race.speed * dt / .41;
+    this.sinking += (-this.sink * 190 - this.sinking * 17) * dt; this.sink = clamp(this.sink + this.sinking * dt, -.08, .08); this.spin -= race.speed * dt / .32;
     const y = race.y + (flying ? Math.sin(race.time * 1.7) * .05 : this.sink), rise = clamp(race.vy * (flying ? .05 : 0), -.3, .3) + this.pitch, { yaw } = this; Q.setFromEuler(E.set(rise, yaw, this.roll, 'YXZ')); const q = Q.clone(), at = new THREE.Vector3(race.x, y, 0);
     solids[flying ? 'ship' : 'hero'].pose(at, q, S.setScalar(1), HERO);
-    if (!flying) for (const [x, z] of [[-.8, -1.35], [.8, -1.35], [-.81, 1.4], [.81, 1.4]]) { V.set(x, .41 - this.sink, z).applyQuaternion(q).add(at); solids.wheel.pose(V, new THREE.Quaternion().setFromEuler(E.set(rise, yaw - (z < 0 ? race.vx * .025 : 0), 0, 'YXZ')).multiply(new THREE.Quaternion().setFromAxisAngle(A.set(1, 0, 0), this.spin)), S.setScalar(1), '#ffffff'); }
+    if (!flying) for (const [x, z] of [[-.8, -1.37], [.8, -1.37], [-.8, 1.37], [.8, 1.37]]) {   // the wheel is a right-hand one, so the left ones are turned round
+      const left = x < 0; V.set(x, .32 - this.sink, z).applyQuaternion(q).add(at);
+      solids.wheel.pose(V, new THREE.Quaternion().setFromEuler(E.set(rise, yaw - (z < 0 ? race.vx * .025 : 0), 0, 'YXZ')).multiply(new THREE.Quaternion().setFromAxisAngle(A.set(1, 0, 0), this.spin)).multiply(new THREE.Quaternion().setFromAxisAngle(A.set(0, 1, 0), left ? Math.PI : 0)), S.setScalar(1), '#ffffff');
+    }
     const heat = this.heat.value; this.jets.forEach((j, k) => { const d = k ? 1 : -1; j.visible = heat > .03; j.position.set(d * (flying ? .62 : .36), flying ? .56 : .46, flying ? 1.95 : 2.24).applyQuaternion(q).add(at); j.quaternion.copy(q); j.scale.set(flying ? 1.4 : .9, flying ? 1.4 : .9, .2 + heat * (.8 + Math.random() * .12)); });
     this.burn.position.set(race.x, y + .7, 3.6); this.burn.intensity = heat * 14;
   }
   private move(dt: number, go: number) {
     const { race } = this, list = this.shards;
     for (let n = list.length - 1; n >= 0; n--) {
-      const b = list[n]; b.life -= dt; b.vy -= 15 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt + go; const low = b.kind === 'wheel' ? .4 : .07;
+      const b = list[n]; b.life -= dt; b.vy -= 15 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt + go; const low = b.kind === 'wheel' ? .32 : .07;
       if (b.y < low && b.vy < 0) { b.y = low; b.vy *= b.kind === 'wheel' ? -.5 : -.25; b.vx *= .7; b.vz *= .72; b.w *= b.kind === 'wheel' ? .98 : .55; }
       b.q.premultiply(Q.setFromAxisAngle(b.ax, b.w * dt)); if (b.life <= 0 || b.z > 5) { list[n] = list[list.length - 1]; list.pop(); }
     }
@@ -233,12 +243,13 @@ export class Street {
     camera.fov = CFG.fov + this.wide; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); this.dome.position.copy(camera.position); this.dome.rotation.y = -race.bend * .1;
 
     const u = lens.set; u.me.value.copy(this.me.value); u.time.value = t % 60; u.go.value = this.calm || !dt ? 0 : went / dt * CFG.shutter; u.split.value = 0; u.bright.value = 1.02;
-    this.gl.info.reset(); this.gl.shadowMap.needsUpdate = true;
-    if (this.level > 0) this.reflect(); lens.render(this.scene, camera); this.adapt(gap);
+    this.gl.info.reset();
+    // The shadows are redrawn with the main view, as the reflection leaves some things out.
+    if (this.level > 0) this.reflect(); this.gl.shadowMap.needsUpdate = true; lens.render(this.scene, camera); this.adapt(gap);
   }
   /** Draws everything above the road upside down, small, for the puddles to reflect. The shaders do the flipping, so it follows the bends exactly. */
   private reflect() {
-    const { gl, shared, solids: s, plain: p } = this, hide = [this.road, this.dome, this.marks.mesh, this.shade.mesh, s.shelf.mesh, s.table.mesh, s.bench.mesh, s.bin.mesh, s.cone.mesh, s.chunk.mesh, s.sliver.mesh, s.stall.mesh, s.wheel.mesh, p.shelf.mesh, p.table.mesh, p.bench.mesh], seen = hide.map((o) => o.visible); hide.forEach((o) => { o.visible = false; }); shared.flip.value = -1;
+    const { gl, shared, solids: s, plain: p } = this, hide = [this.road, this.dome, this.marks.mesh, this.shade.mesh, s.shelf.mesh, s.table.mesh, s.bench.mesh, s.bin.mesh, s.cone.mesh, s.chunk.mesh, s.sliver.mesh, s.stall.mesh, s.wheel.mesh, p.shelf.mesh, p.table.mesh, p.bench.mesh, p.stall.mesh, ...this.folk.slice(-this.kit.crowd.people.length).map((b) => b.mesh)], seen = hide.map((o) => o.visible); hide.forEach((o) => { o.visible = false; }); shared.flip.value = -1;
     gl.setRenderTarget(this.mirror); gl.setClearColor(0, 0); gl.autoClear = true; gl.render(this.scene, this.camera); gl.setRenderTarget(null);
     shared.flip.value = 1; hide.forEach((o, i) => { o.visible = seen[i]; });
   }
@@ -256,7 +267,7 @@ export class Street {
   load() { const { calls, triangles } = this.gl.info.render; return { calls, triangles, shards: this.shards.length, things: this.race.things.length, ratio: this.ratio, level: this.level }; }
   dispose() {
     this.scene.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; o.geometry.dispose(); for (const m of [o.material].flat()) { m.map?.dispose(); m.dispose(); } if (o instanceof THREE.InstancedMesh) o.dispose(); });
-    this.lens.dispose(); this.mirror.dispose(); this.env.dispose(); this.sky.dispose(); this.shared.noise.value.dispose(); this.sun.shadow.map?.dispose(); this.gl.dispose();
+    this.moves.shadow.dispose(); this.moves.frames.dispose(); this.lens.dispose(); this.mirror.dispose(); this.env.dispose(); this.sky.dispose(); this.shared.noise.value.dispose(); this.sun.shadow.map?.dispose(); this.gl.dispose();
   }
 }
 /** A soft dark smudge. */

@@ -1,5 +1,7 @@
 // Drives Wrecklight through its city for a few minutes without a browser.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
 import { CFG, Race, SIGNS } from '../src/wrecklight/race.ts';
 
 const dice = (seed) => { for (let i = 0; i < 9; i++) seed = (seed * 16807) % 2147483647; return () => (seed = (seed * 16807) % 2147483647) / 2147483647; };
@@ -39,4 +41,18 @@ const quick = road(); drive(quick, 3, 0); quick.person(quick.x + .9, -14); quick
 // With no hands in view it slows down and drifts back to its lane.
 const idle = new Race(dice(3)); idle.x = 6; for (let i = 0; i < 1200; i++) idle.step(1 / 60, { steer: 0, lift: 0, boost: false, hands: false });
 assert.ok(Math.abs(idle.x - CFG.home) < 3 && idle.speed < CFG.cruise);
+
+// The downloaded models: everything is there, light enough, and nobody has a hand or a face pulled out of place in any movement.
+const pack = (name) => { const b = zlib.gunzipSync(fs.readFileSync(new URL(`../src/wrecklight/assets/${name}`, import.meta.url))), n = b.readUInt32LE(0); return { table: JSON.parse(b.subarray(4, 4 + n)), at: 4 + n, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
+const half = (v) => { const e = v >> 10 & 31, f = v & 1023; return (v >> 15 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + f / 1024) : f * 2 ** -24); };
+const { table: { models } } = pack('street.bin'); for (const [name, levels] of Object.entries(models)) for (const m of levels) assert.ok(m.triangles > 20 && m.triangles < 1800, `${name} has ${m.triangles} triangles`);
+const { table: crowd, at, data } = pack('people.bin'), wide = crowd.bones * 3, moves = new Uint16Array(data, at + crowd.frames, wide * crowd.rows * crowd.people.length * 4), limits = [2500, 1000, 260];
+crowd.people.forEach((p, who) => p.levels.forEach((m, level) => {
+  assert.ok(m.triangles > 150 && m.triangles < limits[level], `person ${who} has ${m.triangles} triangles at level ${level}`); const place = new Uint16Array(data, at + m.place, m.corners * 3), bone = new Uint8Array(data, at + m.bone, m.corners * 4);
+  for (const [name, [first, rows]] of Object.entries(crowd.moves)) for (let row = first; row < first + rows; row += 3) for (let i = 0; i < m.corners; i++) {
+    const from = [0, 1, 2].map((k) => place[i * 3 + k] / 65535 * m.size + m.low[k]), to = [0, 0, 0], much = bone[i * 4 + 2] / 255;
+    for (const [b, by] of [[bone[i * 4], much], [bone[i * 4 + 1], 1 - much]]) for (let r = 0; r < 3; r++) { const q = ((who * crowd.rows + row) * wide + b * 3 + r) * 4; to[r] += by * (half(moves[q]) * from[0] + half(moves[q + 1]) * from[1] + half(moves[q + 2]) * from[2] + half(moves[q + 3])); }
+    assert.ok(Math.hypot(...to) < 1.25, `person ${who}, level ${level}, ${name}: a corner is ${Math.hypot(...to).toFixed(2)} m from their middle`);
+  }
+}));
 console.log({ mostThings: most, smashedPerRun: Math.round(smashed / 18), peoplePerRun: Math.round(people / 18), buildingsPerRun: +(through / 18).toFixed(1), signs: signs.size });

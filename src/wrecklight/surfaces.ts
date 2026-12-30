@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Kit } from './kit';
 import { CFG } from './race';
 
 /**
@@ -40,31 +41,20 @@ const AT = `vec4 atW = vec4(transformed, 1.);
 
 /**
  * Paint, metal, wood and lights. The finish comes with each corner of the model; `aSeed` says how badly a vehicle is damaged.
- * People use the same surface, but there `aSeed` is their step: the tens say how they move (standing, walking, running, tumbling) and the rest is where in the step they are.
  */
-export function solid(s: Shared, people = false) {
+export function solid(s: Shared) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 1 });
-  m.customProgramCacheKey = () => (people ? 'wrecklight-people' : 'wrecklight-solid');
+  m.customProgramCacheKey = () => 'wrecklight-solid';
   m.onBeforeCompile = (c) => {
     Object.assign(c.uniforms, s);
-    c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} attribute vec4 aMat; attribute float aSeed; varying vec4 vMat; varying vec3 vW, vO, vN; varying float vHurt; ${people ? `attribute vec4 aLimb;
-        vec3 one(float h, vec3 a, vec3 b, vec3 c, vec3 d) { return h < .3 ? a : h < .55 ? b : h < .8 ? c : d; }
-        void swing(inout vec3 p, float y, float a) { float c = cos(a), s = sin(a); p.y -= y; p.yz = mat2(c, s, -s, c) * p.yz; p.y += y; }` : ''}`)
+    c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} attribute vec4 aMat; attribute float aSeed; varying vec4 vMat; varying vec3 vW, vO, vN; varying float vHurt;`)
       .replace('#include <color_vertex>', `#include <color_vertex>
         vec3 own = vec3(1.);
         #ifdef USE_INSTANCING_COLOR
           own = instanceColor.rgb;
         #endif
-        vMat = aMat; ${people ? `float h = fract(dot(own, vec3(37.7, 91.3, 53.1)));
-        if (aMat.x > 3.5) own = one(fract(h * 7.3), vec3(.012, .009, .008), vec3(.06, .028, .012), vec3(.2, .1, .035), vec3(.3, .28, .26));
-        else if (aMat.x > 2.5) own = one(fract(h * 3.7), vec3(.62, .36, .24), vec3(.34, .17, .09), vec3(.12, .055, .03), vec3(.5, .27, .16));
-        else if (aMat.x > 1.5) own = one(fract(h * 5.1), vec3(.02, .032, .07), vec3(.05, .05, .055), vec3(.2, .15, .09), vec3(.05, .09, .15));` : ''}
-        vColor.rgb = color.rgb * mix(vec3(1.), own, min(1., aMat.x));`)
-      .replace('#include <begin_vertex>', people ? `#include <begin_vertex>
-        vHurt = 0.; vO = position; vN = abs(normal); float how = floor(aSeed / 10.), t = mod(aSeed, 10.), side = aLimb.y, amp = how < .5 ? .04 : how < 1.5 ? .5 : how < 2.5 ? .95 : .8, w = sin(t + (side > 0. ? 3.14159 : 0.));
-        if (aLimb.z > .5) { if (aLimb.w > .5) swing(transformed, -.44, -max(0., cos(t + (side > 0. ? 3.14159 : 0.))) * amp * 1.3); swing(transformed, aLimb.x, w * amp); }   // legs, with a bend at the knee
-        else if (abs(side) > .5) swing(transformed, aLimb.x, how > 2.5 ? 2.2 + w : how > 1.5 ? .5 - w : -w * amp * .8);`
-        : `#include <begin_vertex>
+        vMat = aMat; vColor.rgb = color.rgb * mix(vec3(1.), own, min(1., aMat.x));`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
         vHurt = aSeed; vO = position; vN = abs(normal);
         transformed += aSeed * (vec3(.3, .26, .42) * sin(position.zxy * vec3(2.7, 3.9, 3.1) + aSeed * 3.) * sin(position.yzx * vec3(5.3, 2.1, 4.7)) - position * vec3(.05, .16, .1));`)
       .replace('#include <project_vertex>', AT);
@@ -82,6 +72,39 @@ export function solid(s: Shared, people = false) {
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(fog(outgoingLight, vW.z), outgoingLight, min(1., vMat.w) * .5); \n#include <opaque_fragment>');
   };
   return m;
+}
+
+/**
+ * People: real clothes and faces from one picture, moved by bones. The movement was worked out in advance and is read from a picture too, so a crowd costs the
+ * processor nothing. `aSeed` is who they are in the hundreds, how they move in the tens (standing, walking, running, falling, lying), and where in the step they are.
+ * Returns the surface, and another for their shadows, which has to move the same way.
+ */
+export function folk(s: Shared, kit: Kit) {
+  const { bones, rows, moves, people } = kit.crowd, dot = (v: [number, number]) => `vec2(${v[0]}., ${v[1]}.)`, frames = { value: kit.frames() };
+  const HEAD = `attribute vec4 aBone; attribute float aSeed; uniform highp sampler2D frames;
+    void pose(out vec4 a, out vec4 b, out vec4 c) {
+      float who = floor(aSeed / 100.), how = floor(mod(aSeed, 100.) / 10.), t = mod(aSeed, 10.) / 6.28319; vec2 m = how < .5 ? ${dot(moves.idle)} : how < 1.5 ? ${dot(moves.walk)} : how < 2.5 ? ${dot(moves.run)} : how < 3.5 ? ${dot(moves.fall)} : ${dot(moves.lie)};
+      float v = (who * ${rows}. + m.x + t * m.y + .5) / ${rows * people.length}., k = aBone.z / 255.; vec2 at = aBone.xy * 3. + .5;
+      a = mix(textureLod(frames, vec2(at.y / ${bones * 3}., v), 0.), textureLod(frames, vec2(at.x / ${bones * 3}., v), 0.), k); at += 1.;
+      b = mix(textureLod(frames, vec2(at.y / ${bones * 3}., v), 0.), textureLod(frames, vec2(at.x / ${bones * 3}., v), 0.), k); at += 1.;
+      c = mix(textureLod(frames, vec2(at.y / ${bones * 3}., v), 0.), textureLod(frames, vec2(at.x / ${bones * 3}., v), 0.), k);
+    }`, MOVE = 'vec4 a, b, c; pose(a, b, c);', PLACED = 'vec4 from = vec4(position, 1.); vec3 transformed = vec3(dot(a, from), dot(b, from), dot(c, from));';
+  const m = new THREE.MeshStandardMaterial({ map: kit.sheet(), roughness: .8, side: THREE.DoubleSide, envMapIntensity: 1 }); m.customProgramCacheKey = () => 'wrecklight-folk';
+  m.onBeforeCompile = (c) => {
+    Object.assign(c.uniforms, s, { frames });
+    c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} ${HEAD} varying vec3 vW;`)
+      .replace('#include <beginnormal_vertex>', `${MOVE} vec3 objectNormal = vec3(dot(a.xyz, normal), dot(b.xyz, normal), dot(c.xyz, normal));`).replace('#include <begin_vertex>', PLACED).replace('#include <project_vertex>', AT);
+    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} varying vec3 vW;`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (hidden(vW, gl_FragCoord.xy)) discard;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (diffuseColor.a < .4) discard; diffuseColor.a = 1.;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= flip;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * indoors(vW) * 1.1;')
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .5 + .5 * smoothstep(-.2, 3., vW.y);')
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
+  };
+  const shadow = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); shadow.customProgramCacheKey = () => 'wrecklight-folk-shadow';
+  shadow.onBeforeCompile = (c) => { c.uniforms.frames = frames; c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`).replace('#include <begin_vertex>', `${MOVE} ${PLACED}`); };
+  return { cloth: m, shadow, frames: frames.value };
 }
 
 /**

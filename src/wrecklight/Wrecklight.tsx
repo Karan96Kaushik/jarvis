@@ -7,6 +7,7 @@ import { loadQuality, saveQuality, type Quality } from '../quality';
 import { useStore } from '../store';
 import type { Pt } from '../tracking/types';
 import { loadBest, saveBest } from './best';
+import { loadKit, type Kit } from './kit';
 import { Pilot } from './pilot';
 import { Race, SIGNS, type Craft } from './race';
 import { Street } from './street';
@@ -25,15 +26,19 @@ export default function Wrecklight({ onExit }: { onExit: () => void }) {
   const view = useRef<HTMLCanvasElement>(null), speed = useRef<HTMLSpanElement>(null), count = useRef<HTMLSpanElement>(null), best = useRef<HTMLElement>(null), folk = useRef<HTMLElement>(null);
   const combo = useRef<HTMLParagraphElement>(null), hint = useRef<HTMLParagraphElement>(null), wheel = useRef<SVGSVGElement>(null), debug = useRef<HTMLPreElement>(null);
   const [race] = useState(() => { const r = new Race(); r.best = loadBest(); return r; }), [pilot] = useState(() => new Pilot(camera)), street = useRef<Street | null>(null);
-  const [craft, setCraft] = useState<Craft>('car'), [see, setSee] = useState(camera), [failed, setFailed] = useState(false), [debugging, setDebugging] = useState(false);
+  const [craft, setCraft] = useState<Craft>('car'), [see, setSee] = useState(camera), [failed, setFailed] = useState(''), [kit, setKit] = useState<Kit | null>(null), [debugging, setDebugging] = useState(false);
 
   const [help, setHelp] = useHelp(), [quality, setQuality] = useState<Quality>(loadQuality), [paused, setPaused] = useState(false), still = useRef(false);
   still.current = help || paused;
 
+  // The people, cars and street objects, about 700 KB.
+  useEffect(() => { let here = true; loadKit(TOUCH).then((k) => { if (here) setKit(k); }, (e) => { console.error(e); if (here) setFailed('The city did not load. Check your connection, then open the game again.'); }); return () => { here = false; }; }, []);
+
   useEffect(() => {
+    if (!kit) return;
     const canvas = view.current!;
     let world: Street;
-    try { world = new Street(canvas, race, camera, TOUCH || quality === 'fast', quality); } catch (e) { console.error(e); setFailed(true); return; }
+    try { world = new Street(canvas, kit, race, camera, TOUCH || quality === 'fast', quality); } catch (e) { console.error(e); setFailed('This browser could not start 3D graphics.'); return; }
     street.current = world; setHandler(pilot);
     if (import.meta.env.DEV) Object.assign(window, { wrecklight: { race, pilot, world } });   // for testing in the console
 
@@ -82,9 +87,9 @@ export default function Wrecklight({ onExit }: { onExit: () => void }) {
       pilot.frame = undefined; setHandler(null); street.current = null; world.dispose();
       removeEventListener('keydown', key); removeEventListener('keyup', key); removeEventListener('resize', resize); removeEventListener('blur', release); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('contextmenu', menu);
     };
-  }, [race, pilot, camera, quality]);
+  }, [race, pilot, camera, quality, kit]);
   useEffect(() => { race.craft = craft; }, [race, craft]);
-  useEffect(() => { if (street.current) street.current.through = see ? .45 : 0; }, [see, quality]);
+  useEffect(() => { if (street.current) street.current.through = see ? .45 : 0; }, [see, quality, kit]);
 
   const press = (on: boolean) => () => { pilot.pressed = on; };
   return (
@@ -101,11 +106,11 @@ export default function Wrecklight({ onExit }: { onExit: () => void }) {
       </header>
       {debugging && <pre ref={debug} className="debug">Measuring...</pre>}
       <p ref={combo} className="race-combo" style={{ opacity: 0 }} />
-      <p ref={hint} className="race-hint">{failed ? 'This browser could not start 3D graphics.' : camera ? HOW.camera : TOUCH ? HOW.touch : HOW.keys}</p>
+      <p ref={hint} className="race-hint">{failed || (!kit ? 'Loading the city...' : camera ? HOW.camera : TOUCH ? HOW.touch : HOW.keys)}</p>
       <p className="race-speed"><span ref={speed}>0</span><small>km/h</small></p>
       <p className="race-count"><span ref={count}>0</span><small ref={best}>smashed</small><small ref={folk} /></p>
       {paused && !help && <section className="paused"><p>Paused</p><button data-tap className="primary" onClick={() => setPaused(false)}>Carry on</button></section>}
-      {help && <Help game="wrecklight" onClose={() => setHelp(false)}><QualityChoice value={quality} onChange={(q) => { saveQuality(q); setQuality(q); }} /></Help>}
+      {help && <Help game="wrecklight" onClose={() => setHelp(false)}><QualityChoice value={quality} onChange={(q) => { saveQuality(q); setQuality(q); }} /><p className="credits"><a data-tap href={`${import.meta.env.BASE_URL}credits/wrecklight.txt`} target="_blank" rel="noreferrer">Who made the people, cars and street objects</a></p></Help>}
       <button className="race-boost" data-tap onPointerDown={press(true)} onPointerUp={press(false)} onPointerCancel={press(false)} onPointerLeave={press(false)}>Boost</button>
     </>
   );
