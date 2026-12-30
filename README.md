@@ -65,8 +65,8 @@ recipe are hidden from the shelf unless you press Show finished.
 
 The 592 elements (9 of them hidden extras) and their recipes are Little Alchemy's, taken from the
 [Little Alchemy wiki](https://little-alchemy.fandom.com/wiki/Elements_(Little_Alchemy_1)) and kept in `src/rustbloom/elements.json`.
-After editing them, run `npm run check` to confirm everything can still be made and has a picture of its own. Of the icons, 278
-are drawn for this app, one line each in `src/rustbloom/drawings.ts`, whose notes explain the format; the rest are single emoji.
+After editing them, run `npm run check` to confirm everything can still be made and has a picture of its own. Every icon
+is drawn for this app, nearly all of them one line each in `src/rustbloom/drawings.ts`, whose notes explain the format.
 None of the original game's artwork is used. Little Alchemy belongs to its makers, so check the rights before sharing this
 outside the team.
 

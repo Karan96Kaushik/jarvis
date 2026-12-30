@@ -3,8 +3,8 @@ import { FullScreenButton } from '../components/FullScreen';
 import { Help, HelpButton, useHelp } from '../components/Help';
 import { setHandler } from '../interaction';
 import { useStore } from '../store';
-import { hasIcon, Icon } from './icons';
-import { glyphOf, hint, isFinished, nameOf, score, TOTAL } from './rules';
+import { Icon } from './icons';
+import { hint, isFinished, nameOf, score, TOTAL } from './rules';
 import { Table, type News, type Piece } from './table';
 
 export function Rustbloom({ onExit }: { onExit: () => void }) {
@@ -33,15 +33,9 @@ export function Rustbloom({ onExit }: { onExit: () => void }) {
   );
 }
 
-function Glyph({ id }: { id: string }) {
-  if (hasIcon(id)) return <Icon id={id} />;
-  const g = glyphOf(id), pair = [...new Intl.Segmenter().segment(g)].length > 1;
-  return <span className={pair ? 'glyph pair' : 'glyph'} aria-hidden="true">{g}</span>;
-}
-
 function Tile({ piece, table }: { piece: Piece; table: Table }) {
   const ref = useCallback((el: HTMLDivElement | null) => table.attach(piece, el), [piece, table]);
-  return <div ref={ref} className="tile piece"><div><Glyph id={piece.id} /><b>{nameOf(piece.id)}</b></div></div>;
+  return <div ref={ref} className="tile piece"><div><Icon id={piece.id} /><b>{nameOf(piece.id)}</b></div></div>;
 }
 
 /** Erases everything found, so it asks first. */
@@ -100,7 +94,7 @@ function Shelf({ table, found }: { table: Table; found: Set<string> }) {
       <div className="tiles" ref={list}>
         {shown.map((id) => (
           <button key={id} className="tile" data-element={id} onClick={(e) => { if (e.detail === 0) table.place(id); }}>
-            <Glyph id={id} /><b>{nameOf(id)}</b>
+            <Icon id={id} /><b>{nameOf(id)}</b>
           </button>
         ))}
         {shown.length === 0 && <p>No match.</p>}
@@ -118,7 +112,7 @@ function Announce({ news }: { news: News }) {
   const names = news.ids.map(nameOf).join(' and ');
   return (
     <div className={news.found ? 'announce found' : 'announce'} role="status">
-      {news.found && <span className="big" aria-hidden="true">{news.ids.map((id) => <Glyph key={id} id={id} />)}</span>}
+      {news.found && <span className="big" aria-hidden="true">{news.ids.map((id) => <Icon key={id} id={id} />)}</span>}
       <p>{news.note ?? names}</p>
       {news.found && <small>{news.ids.every(isFinished) ? 'New, and finished: it goes into nothing else' : 'New element'}</small>}
     </div>

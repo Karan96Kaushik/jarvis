@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react';
-import { COLOURS, drawing, isDrawn, type Shape } from './drawings.ts';
+import { COLOURS, drawing, type Shape } from './drawings.ts';
 
 // The first drawings, made before drawings.ts had its own shorthand. The house rules are there; add new ones there too.
 const { R: RED, E: EMBER, B: BONE, D: DIM, A: ACID, L: LEAF, M: MOSS, I: ICE, P: DEEP, Y: ABYSS, C: CLAY, S: SOIL, T: STONE, G: SLATE, K: COAL, N: SAND, O: OCHRE } = COLOURS;
@@ -64,4 +64,3 @@ const draw = (shapes: Shape[]): ReactNode => shapes.map((s, i) => 'part' in s ? 
 
 /** Remembered, because the shelf can hold hundreds. */
 export const Icon = memo(({ id }: { id: string }) => <svg className="icon" viewBox="0 0 48 48" aria-hidden="true">{icons[id] ?? draw(drawing(id))}</svg>);
-export const hasIcon = (id: string) => Object.hasOwn(icons, id) || isDrawn(id);

@@ -29,7 +29,6 @@ export const combine = (a: string, b: string): string[] => results.get(pairKey(a
 /** Finished elements go into no recipe. */
 export const isFinished = (id: string) => !ingredients.has(id);
 export const nameOf = (id: string) => ELEMENTS[id].name;
-export const glyphOf = (id: string) => ELEMENTS[id].glyph;
 /** Hidden elements are extras and do not count towards the total. */
 export const TOTAL = IDS.filter((id) => !ELEMENTS[id].hidden).length;
 export const score = (found: Set<string>) => [...found].filter((id) => !ELEMENTS[id].hidden).length;
