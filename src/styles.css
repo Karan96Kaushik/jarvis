@@ -294,3 +294,9 @@ html, body { overscroll-behavior: none; } .stage { -webkit-user-select: none; -w
 .paused span { font: 500 26px/1.1 var(--display); } .heavyhand .debug { top: 84px; }
 @media (max-width: 720px) { .stones i { width: 20px; height: 26px; } .stones i:nth-child(even) { height: 22px; } .heavyhand .race-hint { bottom: 130px; } }
 .tune { margin-bottom: 18px; }
+.paused.levels, .paused.ending { padding: 70px 20px 20px; } .paused.levels > div { display: grid; grid-template-columns: repeat(2, minmax(0, 290px)); gap: 10px; } .paused.levels > div button { display: grid; gap: 4px; padding: 14px 18px; text-align: left; } .paused.levels b { font: 700 30px/1 var(--display); } .paused.levels small { font-size: 13px; line-height: 1.35; }
+.paused.levels button:disabled { opacity: .5; cursor: default; } .paused > span { max-width: 620px; padding: 0 16px; } .paused.levels p { font-size: 72px; }
+@media (max-width: 720px), (max-height: 500px) { .paused.levels > div { grid-template-columns: minmax(0, 320px); gap: 6px; } .paused.levels > div button { padding: 8px 14px; } .paused.levels p { font-size: 44px; } .paused.levels b { font-size: 24px; } .paused > span { font-size: 19px; } }
+@media (max-height: 500px) { .paused.levels > div { grid-template-columns: repeat(2, minmax(0, 260px)); } }
+.consent { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 28px; padding: 14px 24px; background: #140d0f; border-top: 1px solid var(--line); } .consent p { flex: 1 1 320px; max-width: 760px; } .consent > div { display: flex; gap: 10px; } .consent button { min-height: 44px; min-width: 112px; }
+.cookies { margin-left: 14px; padding: 2px 6px; background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; }

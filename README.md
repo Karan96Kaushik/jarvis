@@ -15,6 +15,8 @@ npm run dev
 
 Open the address it prints, or add `?demo` for the JARVIS demo. The first start needs internet: the
 MediaPipe models load from Google's servers. Video is processed in the browser and never leaves it.
+Analytics load only after a visitor accepts them in the banner on the menu. Then a Google Tag Manager container runs whatever tags are
+published in it. **Cookie choices**, at the foot of the menu, changes the answer. The container's ID is at the top of `src/consent.ts`.
 
 Press `F`, or the corner-bracket button, for full screen. A pinch cannot enter full screen: browsers insist on a click or
 a key. Calibrate gaze again after switching, because the screen area changes.
@@ -128,6 +130,17 @@ blows and you are down; each wave cleared gives one back. An elder comes every f
 shows speed figures. All sounds are made in code, and come from the side and distance of whatever made them.
 The music is made up as you play and follows the fight. `N`, or the help panel, turns it off on its own.
 
+There are four levels, each opened by winning the one before, and an endless fight that is always open:
+
+| Level | Place | To win |
+| --- | --- | --- |
+| Low Water | The harbour at dawn | Fell everyone who comes ashore |
+| The Salt Road | White salt flats | Break four coral plates |
+| Cinder Strand | A black beach at dusk | Hold out for ninety seconds |
+| The White Bay | A bay in the snow | Bring down Old Fathom, who grows a new plate and calls for help at each third of its strength |
+
+Levels won are saved in the browser. In AR the places are hidden, because the fight is in your room.
+
 With a camera the fight starts in **AR**: the harbour goes, and the giants walk about in your own room, lit to match it and casting
 shadows on the floor. The AR button, or `V`, switches between the two. This is AR on a laptop screen, using its webcam. The floor is
 assumed to be level and in front of you, not measured, and furniture does not hide the giants. Headsets are not supported.
@@ -163,6 +176,7 @@ game plays on without it. The depth people stand at and how much they hide are `
 | `src/wrecklight/models.ts`, `surfaces.ts` | Vehicles and scenery; paint, road, fire and light trails |
 | `src/wrecklight/lens.ts` | Glow, motion blur, colour and the quality levels |
 | `src/heavyhand/fight.ts` | Heavyhand's things, giants, throws and waves, with no screen code. `npm run check` tests it |
+| `src/heavyhand/levels.ts` | The levels: place, waves, goal and words. `npm run check` plays them all |
 | `src/heavyhand/grip.ts` | Turns hands, mouse and touch into grabbing, throwing and punching. Tuning values are at the top |
 | `src/heavyhand/sound.ts`, `music.ts` | Heavyhand's sounds and music. Tuning values are at the top |
 | `src/heavyhand/scene.ts`, `models.ts` | Heavyhand's 3D view, and the shapes in it |

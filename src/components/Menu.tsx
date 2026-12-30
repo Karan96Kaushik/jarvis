@@ -1,9 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { CONTROLS } from '../controls';
 import { TOUCH } from '../interaction';
 import { Icon } from '../rustbloom/icons';
 import { progress } from '../rustbloom/table';
 import { useStore, type Game, type Input } from '../store';
+import { loadChoice } from '../consent';
+import { Consent } from './Consent';
 import { loadBest as loadFelled } from '../heavyhand/best';
 import { loadBest } from '../wrecklight/best';
 import { Rings } from './Core';
@@ -29,7 +31,7 @@ function Art({ game }: { game: Game }) {
 
 export function Menu({ onStart, onCancel }: { onStart: (game: Game, input: Input) => void; onCancel: () => void }) {
   const phase = useStore((s) => s.phase), message = useStore((s) => s.message), error = useStore((s) => s.error), chosen = useStore((s) => s.game);
-  const busy = phase === 'loading';
+  const busy = phase === 'loading', [asking, setAsking] = useState(() => loadChoice() === null);
   const done = useMemo<Partial<Record<Game, string>>>(() => {
     const { count, total } = progress(), best = loadBest(), felled = loadFelled();
     return { rustbloom: count > 4 ? `${count} of ${total} found` : '', wrecklight: best > 2 ? `Best run ${best}` : '', heavyhand: felled ? `Most felled ${felled}` : '' };
@@ -56,7 +58,9 @@ export function Menu({ onStart, onCancel }: { onStart: (game: Game, input: Input
       })}
       <p className={busy ? 'note busy' : 'note'} role="status">
         {error ? <strong>{error}</strong> : busy ? `${message || 'Starting'}...` : 'Video is processed on this device and is not recorded or sent anywhere.'}
+        {!asking && !busy && <button className="cookies" onClick={() => setAsking(true)}>Cookie choices</button>}
       </p>
+      {asking && !busy && <Consent onDone={() => setAsking(false)} />}
     </section>
   );
 }
