@@ -16,7 +16,7 @@ const GAMES: { id: Game; name: string; pitch: string; other: Input; otherLabel: 
   { id: 'jarvis', name: 'JARVIS', pitch: 'A heads-up display you move by hand and pick out by eye.', other: 'demo', otherLabel: 'Watch the demo' },
   { id: 'rustbloom', name: 'RUSTBLOOM', pitch: 'Start with air, earth, fire and water. Combine them to make everything else.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
   { id: 'palmstead', name: 'PALMSTEAD', pitch: 'A floating island to build on and break. No score, no rules.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse' },
-  { id: 'wrecklight', name: 'WRECKLIGHT', pitch: 'A city street in the evening sun. Mind the people, or do not, and take the short cut through the shops.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with keys' },
+  { id: 'wrecklight', name: 'WRECKLIGHT', pitch: 'A city without edges in the evening sun, new every time. Go where you like, mind the people, or do not, and take the short cut through the shops.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with keys' },
   { id: 'galehook', name: 'GALEHOOK', pitch: 'The lighthouses have walked off into the clouds. Swing after them and bring the lamps home.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse', hidden: true },
   { id: 'heavyhand', name: 'ATTACK ON TITAN', pitch: 'Stand as the Attack Titan at the breach. Hurl the district to hold the Walls.', other: 'mouse', otherLabel: TOUCH ? 'Play by touch' : 'Play with a mouse', hidden: true },
 ];

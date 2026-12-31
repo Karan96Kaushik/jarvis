@@ -5,7 +5,7 @@ Four things to do with your hands in front of a webcam, chosen from the main men
 - **JARVIS**: a heads-up display with hand, head and eye tracking. The assistant and most panels are dummies.
 - **Rustbloom**: combine air, earth, fire and water into 588 other elements. Uses hands only, so the face model is not loaded.
 - **Palmstead**: build a city on a floating island, then break it. No score and no rules. Uses hands only.
-- **Wrecklight**: drive a car or a spaceship through a city at street speed, run people over, and take short cuts through the shops. Uses hands only.
+- **Wrecklight**: drive a car or a spaceship anywhere in an endless city that is new every time, run people over, and take short cuts through the shops. Uses hands only.
 
 In the hidden menu:
 
@@ -104,37 +104,46 @@ loads only when Palmstead is chosen.
 
 ## Wrecklight controls
 
-There is no way to lose. Hitting things keeps a run going. The car does about 54 km/h, or 86 with a boost, and traffic keeps left.
+There is no way to lose. Hitting things keeps a run going. The car does about 54 km/h, 86 with a boost and 23 in reverse. Traffic keeps left.
 
-**Buildings:** the ones with lit glass fronts can be driven through: shops beside the street, and the market hall that stands across it.
-The ones with shutters down are solid, and a car that hits one slides along the wall back to the street.
+**The city** has no edges and is different every time. It is made block by block in every direction as you drive, and blocks far behind are
+dropped. It reaches about 135 metres at a standstill and 235 at full speed, less on phones and with a camera, and buildings rise and sink at
+its edge. The round map shows how far it reaches. Blocks are terraces round a garden, closed blocks with towers, parks or a market square,
+and some streets are closed to traffic. Come back to a place and it is as you left it, with what you broke still broken.
+
+**Buildings:** the ones with lit glass fronts can be driven through: shops, which lead to the garden behind them, and the market hall. The
+others are solid. Reverse if you get stuck.
 
 **People** walk the pavements, cross at the zebras and shop. Most jump clear if they notice you, some later than others, and a third
 never look up. Those you hit are thrown and tumble. There is no blood.
 
-| With | Steer | Boost | Climb, in the ship |
-| --- | --- | --- | --- |
-| Hands | Hold both up like a steering wheel and tilt them. One hand points at a place on the road | Push them towards the camera | Raise or lower them |
-| Keys | Left and right arrows, or `A` and `D` | Hold `Space` or `Shift` | Up and down arrows, or `W` and `S` |
-| Mouse | Hold the button and point | `Space` | Point higher or lower |
-| Touch | Slide a finger | Hold Boost, or a second finger | Slide up or down |
+| With | Drive | Turn | Stop | Reverse | Boost | Climb, in the ship |
+| --- | --- | --- | --- | --- | --- | --- |
+| Both hands | Hold up two fists, like a steering wheel | Tilt them | Open both hands | Open one hand | Push them towards the camera | Raise or lower them |
+| One hand | Hold up a fist | Move it left or right | Open it | Raise two fingers | Push it forward | Raise or lower it |
+| Keys | Up or `W` | Left and right, or `A` and `D` | Let go, or Down | Hold Down or `S` | `Space` or `Shift` | `E` and `Q` |
+| Mouse | Hold the button | Point left or right | Let go | Point below the car | `Space` | Point higher or lower |
+| Touch | Hold a finger down | Slide it | Lift it | Hold Reverse | Hold Boost, or a second finger | Slide up or down |
 
-Small tilts steer gently and large ones fully. Tap a key to nudge, hold it to turn. A slightly crooked hold is learnt as
-straight ahead, and losing sight of a hand for a moment does not disturb the steering.
+Taking your hands away also brings the car to a stop. In reverse, turning works as in a real car. The ship can turn on the spot.
+
+Small tilts steer gently and large ones fully. A slightly crooked hold is learnt as straight ahead, and losing sight of a hand for a moment
+does not disturb the steering. Each sign has to last a moment (about a tenth of a second to stop, a quarter to reverse), so opening one hand
+slightly before the other does not reverse the car.
 
 `P` pauses, and so does leaving the tab. The best run is kept on the menu. `C` switches between car and ship. `I` shows speed, picture quality and steering figures.
 
 The picture uses methods from large racing games, sized for a browser: light beyond screen brightness with film-style
 exposure and glow, a little blur that follows real movement, puddles that reflect the street, long evening shadows, rooms behind
 the lit windows, and vehicles that dent and shed parts. If the picture falls below about 50 a second it lowers sharpness
-first, then reflections and blur.
+a little, then draws the city in, then drops reflections and blur. Only what the camera can see is drawn.
 
 The people, cars, trees, most street objects and the buildings along the street are open source models, about 1.6 MB in all. The
 taller blocks behind, the ship and the shop goods are made in code. The people come from Microsoft Rocketbox (MIT) and the rest from
 Poly Pizza (CC0 and CC BY 3.0): [credits and licences](public/credits/wrecklight.txt), also linked from the help panel. Keep that
 file with the models. To change the people, cars and street objects, download the originals it lists and run
 `node scripts/make-models.mjs <folder>`. A building is its original file, compressed with gzip: put it in `assets/town/`, then
-describe it in `town.ts` and in `HOUSES` in `race.ts`. The game fits buildings and trees to the street, and thins them for the
+describe it in `town.ts` and in `HOUSES` in `blocks.ts`. The game fits buildings and trees to the street, and thins them for the
 distance and for phones, while it loads.
 
 ## Galehook controls
@@ -238,8 +247,10 @@ game plays on without it. The depth people stand at and how much they hide are `
 | `src/palmstead/life.ts` | Cars, people, cranes and boats |
 | `src/palmstead/occlusion.ts` | Soft shadows in corners and where buildings meet the ground |
 | `src/palmstead/room.ts` | Reads the room's light from the camera |
-| `src/wrecklight/race.ts` | Wrecklight's city, traffic, people, driving and crashes, with no screen code. Tuning values are at the top. `npm run check` tests it |
-| `src/wrecklight/pilot.ts` | Turns hands, keys, mouse and touch into steering. Tuning values are at the top |
+| `src/wrecklight/blocks.ts` | Wrecklight's endless map: streets and blocks from one seed, with no screen code. Tuning values are at the top |
+| `src/wrecklight/race.ts` | Wrecklight's driving, traffic, people and crashes, and which blocks are loaded, with no screen code. Tuning values are at the top. `npm run check` tests it |
+| `src/wrecklight/pilot.ts` | Turns hand signs, keys, mouse and touch into driving. Tuning values are at the top. `npm run check` tests it with made-up hands |
+| `src/wrecklight/minimap.ts` | The round map |
 | `src/wrecklight/street.ts` | Wrecklight's 3D view, crashes and camera. Tuning values are at the top |
 | `src/wrecklight/models.ts`, `surfaces.ts` | The shapes made in code; house fronts, glass, the ground, signs and how people move |
 | `src/wrecklight/kit.ts`, `assets/` | Opens the downloaded models. `scripts/make-models.mjs` packs the people, cars and street objects |

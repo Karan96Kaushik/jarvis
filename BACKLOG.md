@@ -25,7 +25,8 @@ Play it with a real camera and tune the values at the top of `builder.ts` and `w
 
 | Part | Done | Could come next |
 | --- | --- | --- |
-| Driving | Car and ship, hands, keys, mouse and touch, boost, city speeds, walls that slide you back to the street | Turning into side streets, sensitivity settings, more craft |
+| Driving | Car and ship that go anywhere, hand signs to stop and reverse, keys, mouse and touch, boost, a round map | Sensitivity settings, more craft |
+| City | Endless, random, grows and shrinks with speed, four sorts of block, closed streets, remembers damage | Bends and diagonal streets, rivers, sharing a city by its number |
 | Crashing | People who jump clear or get hit, traffic that brakes for them, buses, street furniture, shops and a market hall to drive through, runs of hits | More kinds of drive-through building |
 | Look | Evening sun, eight kinds of building with lit rooms, trees, gardens, puddles, long shadows, glow | Night and rain, other districts |
 | Sound | None | Engine and crashes |

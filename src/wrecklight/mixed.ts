@@ -8,8 +8,8 @@ export class Mixed {
   constructor(shapes: THREE.BufferGeometry[], material: THREE.Material, most: number, parent: THREE.Object3D, cast = true) {
     this.most = this.before = most; const mesh = this.mesh = new THREE.BatchedMesh(most, shapes.reduce((s, g) => s + g.attributes.position.count, 0), 0, material);
     shapes.forEach((g) => mesh.addGeometry(g)); for (let i = 0; i < most; i++) mesh.setColorAt(mesh.addInstance(0), C.set(1, 1, 1, 0));
-    // The shaders move things sideways on bends, so three.js cannot tell what is in view.
-    mesh.perObjectFrustumCulled = mesh.sortObjects = mesh.frustumCulled = false; mesh.castShadow = cast; mesh.receiveShadow = true; parent.add(mesh); this.done();
+    // Each copy is left out when it is out of view, separately for the picture and for the sun's shadows.
+    mesh.perObjectFrustumCulled = true; mesh.sortObjects = mesh.frustumCulled = false; mesh.castShadow = cast; mesh.receiveShadow = true; parent.add(mesh); this.done();
   }
   start() { this.n = 0; return this; }
   /** `shape` is its place in the list given at the start. `seed`, from 0 to 1, reaches the shader with the colour. */

@@ -1,4 +1,4 @@
-import { dist, type Hand } from '../tracking/types';
+import { dist, type Hand } from '../tracking/types.ts';
 
 /** Hand signs. An open palm only matters while placing the city, so a resting hand is always safe. */
 export type Pose = 'one' | 'two' | 'three' | 'little' | 'fist' | 'palm' | null;

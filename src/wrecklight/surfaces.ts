@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import type { Kit } from './kit';
-import { CFG } from './race';
+import { MAP } from './race';
 
 /**
- * Shared by everything drawn: how the street bends, whether this is the upside-down copy for the reflection, how far along it is,
- * the haze, and the lit rooms (middle x, middle z, half width, half length), which light whatever is in them.
+ * Shared by everything drawn: whether this is the upside-down copy for the reflection, how far the city reaches, the haze, and the lit rooms
+ * (middle x, middle z, half width, half length), which light whatever is in them. Places in the shaders are measured from the player.
  */
-export type Shared = { bend: { value: THREE.Vector2 }; flip: { value: number }; far: { value: number }; lamps: { value: number }; haze: { value: THREE.Color }; edge: { value: THREE.Color }; noise: { value: THREE.Texture }; rooms: { value: THREE.Vector4[] } };
-export const ROOMS = 4, JUNCTIONS = 6;
+export type Shared = { flip: { value: number }; reach: { value: number }; haze: { value: THREE.Color }; edge: { value: THREE.Color }; noise: { value: THREE.Texture }; rooms: { value: THREE.Vector4[] } };
+export const ROOMS = 4;
+/** How many streets each way the ground knows about. */
+export const STREETS = 8;
 
 /** Repeating noise: broad, medium, fine, and scratches. One small picture gives every surface its wear. */
 export function noise() {
@@ -21,16 +23,15 @@ export function noise() {
   const t = new THREE.DataTexture(data, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 
-export const PLACE = 'uniform vec2 bend; uniform float flip; vec3 place(vec3 p) { p.y *= flip; return p + vec3(bend * p.z * p.z, 0.); }';
+export const PLACE = 'uniform float flip; vec3 place(vec3 p) { p.y *= flip; return p; }';
 /** Adds light without making the canvas more solid, so it also works over the camera picture. */
 const SHINE = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
-const FAR = `${CFG.ahead}.`;
-const COMMON = `uniform float flip; uniform vec3 haze; uniform sampler2D noise; uniform vec4 rooms[${ROOMS}];
+const COMMON = `uniform float flip, reach; uniform vec3 haze; uniform sampler2D noise; uniform vec4 rooms[${ROOMS}];
   float speck(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
   float dice(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   // Far things come out of the haze as a fine dither, which needs no sorting. Things against the camera go the same way, so walls never block the view.
-  bool hidden(vec3 w, vec2 at) { return (flip < 0. && w.y < 0.) || min(smoothstep(-${FAR}, -${FAR} + 45., w.z), smoothstep(1.1, 3.2, distance(w, cameraPosition))) <= speck(at); }
-  vec3 fog(vec3 c, float z) { return mix(c, haze, (1. - exp(-pow(max(0., -z) / 165., 1.7))) * .94); }
+  bool hidden(vec3 w, vec2 at) { return (flip < 0. && w.y < 0.) || min(smoothstep(reach, reach * .82, length(w.xz)), smoothstep(1.1, 3.2, distance(w, cameraPosition))) <= speck(at); }
+  vec3 fog(vec3 c, float away) { return mix(c, haze, (1. - exp(-pow(away / (reach * .66), 1.7))) * .95); }
   // Lamps in the ceiling of a shop or the market.
   vec3 indoors(vec3 w) { float k = 0.; for (int i = 0; i < ${ROOMS}; i++) { vec2 d = rooms[i].zw - abs(w.xz - rooms[i].xy); k = max(k, step(.01, rooms[i].z) * smoothstep(-1.4, .8, min(d.x, d.y))); } return vec3(1., .78, .52) * k * smoothstep(7., 3.5, w.y); }`;
 const AT = `vec4 atW = vec4(transformed, 1.);
@@ -72,7 +73,7 @@ export function solid(s: Shared) {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vColor.rgb * vMat.w * (1. - step(.01, vHurt) * .92) + diffuseColor.rgb * indoors(vW) * 1.1;')
       // Darker near the ground, where the buildings hide most of the sky.
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .5 + .5 * smoothstep(-.2, 3., vW.y);')
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(fog(outgoingLight, vW.z), outgoingLight, min(1., vMat.w) * .5); \n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(fog(outgoingLight, length(vW.xz)), outgoingLight, min(1., vMat.w) * .5); \n#include <opaque_fragment>');
   };
   return m;
 }
@@ -103,7 +104,7 @@ export function folk(s: Shared, kit: Kit) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= flip;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * indoors(vW) * 1.1;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .5 + .5 * smoothstep(-.2, 3., vW.y);')
-      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, length(vW.xz)); \n#include <opaque_fragment>');
   };
   const shadow = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); shadow.customProgramCacheKey = () => 'wrecklight-folk-shadow';
   shadow.onBeforeCompile = (c) => { c.uniforms.frames = frames; c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`).replace('#include <begin_vertex>', `${MOVE} ${PLACED}`); };
@@ -169,7 +170,7 @@ export function facade(s: Shared) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= flip; if (pane > .5) normal = normalize(normal + (viewMatrix * vec4((dice(floor(vW.zy * .4)) - .5) * .03, (dice(floor(vW.yz * .3)) - .5) * .03, 0., 0.)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = lit + diffuseColor.rgb * indoors(vW) * step(vF.y, 2.) * (vW.y < 4.55 ? .8 : 0.);')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .42 + .58 * smoothstep(-1., 15., vW.y); reflectedLight.indirectSpecular *= mix(1., .35 + .65 * smoothstep(3., 16., vW.y), pane);')
-      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, length(vW.xz)); \n#include <opaque_fragment>');
   };
   return m;
 }
@@ -221,7 +222,7 @@ export function masonry(s: Shared) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= flip; if (pane > .5) normal = normalize(normal + (viewMatrix * vec4((dice(vec2(vMat.w, vSeed)) - .5) * .03, (dice(vec2(vSeed, vMat.w)) - .5) * .03, 0., 0.)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = lit;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .42 + .58 * smoothstep(-1., 15., vW.y); reflectedLight.indirectSpecular *= mix(1., .35 + .65 * smoothstep(3., 16., vW.y), pane);')
-      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, length(vW.xz)); \n#include <opaque_fragment>');
   };
   return m;
 }
@@ -241,7 +242,7 @@ export function foliage(s: Shared, kit: Kit) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= flip * mix(1., faceDirection, leaf);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * leaf * vec3(1., .85, .4) * .16 * vHigh;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .5 + .5 * smoothstep(-.2, 3., vW.y); reflectedLight.indirectSpecular *= .4;')
-      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, length(vW.xz)); \n#include <opaque_fragment>');
   };
   return m;
 }
@@ -256,7 +257,7 @@ export function glass(s: Shared) {
     c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} varying vec3 vW;`)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (hidden(vW, gl_FragCoord.xy)) discard;')
       .replace('#include <opaque_fragment>', `vec3 gleam = reflectedLight.indirectSpecular + reflectedLight.directSpecular; diffuseColor.a = clamp(diffuseColor.a + dot(gleam, vec3(.3)) + texture2D(noise, vW.zy * .2 + vW.xy * .13).g * .05, 0., .75);
-        outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>`);
+        outgoingLight = fog(outgoingLight, length(vW.xz)); \n#include <opaque_fragment>`);
   };
   return m;
 }
@@ -275,50 +276,57 @@ export function sign(s: Shared, words: readonly string[]) {
     Object.assign(p.uniforms, s);
     p.vertexShader = p.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} attribute float aSeed; varying vec3 vW;`).replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = vec2(uv.x, (uv.y + ${rows - 1}. - aSeed) / ${rows}.);`).replace('#include <project_vertex>', AT);
     p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} varying vec3 vW;`).replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (hidden(vW, gl_FragCoord.xy)) discard;')
-      .replace('#include <opaque_fragment>', 'outgoingLight = fog(gl_FrontFacing == (flip > 0.) ? outgoingLight * 2.1 : vec3(.012, .015, .016), vW.z * .7); \n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(gl_FrontFacing == (flip > 0.) ? outgoingLight * 2.1 : vec3(.012, .015, .016), length(vW.xz) * .7); \n#include <opaque_fragment>');
   };
   return m;
 }
 
 /**
- * The ground: road, kerbs, pavements and side streets, with paint, puddles that reflect the street, and pools of light under the lamps.
- * `sides` holds where the side streets are; one far away stands for none.
+ * The ground: roads, kerbs, pavements and junctions, with paint, puddles that reflect the street, and pools of light under the lamps.
+ * `down` and `over_` hold where the streets along z and along x are, and `ways` which stretches are open to cars: red from each junction towards +z, green towards +x.
+ * `at` is where the player is, so that the patterns stay put, and `head` the cosine and sine of the heading.
  */
 export function ground(s: Shared, own: Record<string, THREE.IUniform>) {
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, envMapIntensity: 1 }), half = `${CFG.half}.`, cross = `${CFG.junction / 2}.`;
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, envMapIntensity: 1 }), half = `${MAP.half}.`;
   m.customProgramCacheKey = () => 'wrecklight-ground';
   m.onBeforeCompile = (c) => {
     Object.assign(c.uniforms, s, own);
     c.vertexShader = c.vertexShader.replace('#include <common>', `#include <common>\n${PLACE} varying vec3 vW;`).replace('#include <project_vertex>', 'vW = transformed; vec4 mvPosition = viewMatrix * vec4(place(transformed), 1.); gl_Position = projectionMatrix * mvPosition;');
-    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} uniform sampler2D mirror; uniform vec3 edge, me; uniform vec2 screen; uniform float far, lamps, heat, mirrored, sides[${JUNCTIONS}]; varying vec3 vW;
+    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON} uniform sampler2D mirror; uniform vec3 edge, me; uniform vec2 screen; uniform vec2 at, head; uniform float heat, mirrored, down[${STREETS}], over_[${STREETS}]; uniform sampler2D ways; varying vec3 vW;
       float line(float d, float w) { float a = fwidth(d) * 1.2; return 1. - smoothstep(w, w + a, abs(d)); }`)
-      .replace('#include <color_fragment>', `float z = vW.z - far, x = abs(vW.x), near = smoothstep(120., 10., -vW.z), off = 999., mid_ = 999.; for (int i = 0; i < ${JUNCTIONS}; i++) { float d = vW.z - sides[i]; if (abs(d) - ${cross} < off) { off = abs(d) - ${cross}; mid_ = d; } }
+      .replace('#include <color_fragment>', `vec2 P = vW.xz + at; float near = smoothstep(120., 10., length(vW.xz)), dx = 1e4, dz = 1e4; int vi = 0, hi = 0, vl = 0, hl = 0;
+        for (int i = 0; i < ${STREETS}; i++) { float d = vW.x - down[i], e = vW.z - over_[i]; if (abs(d) < abs(dx)) { dx = d; vi = i; } if (abs(e) < abs(dz)) { dz = e; hi = i; } if (d >= 0.) vl = i; if (e >= 0.) hl = i; }
+        // Metres from the edge of the nearest street each way. A closed one counts as far off.
+        float a = abs(dx) - ${half}, b = abs(dz) - ${half}, a1 = texelFetch(ways, ivec2(vi, hl), 0).r > .5 ? a : 99., b1 = texelFetch(ways, ivec2(vl, hi), 0).g > .5 ? b : 99.;
         // Metres onto the pavement, with rounded corners; below zero is road.
-        float kerb = 3. - length(max(3. - vec2(x - ${half}, off), 0.)), walk = smoothstep(-.02, .02, kerb);
-        vec4 broad = texture2D(noise, vec2(vW.x, z) / 24.), mid = texture2D(noise, vec2(vW.x, z) / 6.), fine = texture2D(noise, vec2(vW.x, z) / 1.5);
-        float wet = smoothstep(.5, .66, broad.r + (mid.r - .5) * .25) * (1. - walk) + smoothstep(-.7, -.1, kerb) * (1. - walk) * .35, worn = smoothstep(.2, .5, mid.g), patch_ = smoothstep(.62, .64, texture2D(noise, vec2(vW.x, z) / 72.).g) * .012;
+        float kerb = max(a, b) < 0. ? max(a, b) : 3. - length(max(3. - vec2(a1, b1), 0.)), walk = smoothstep(-.02, .02, kerb);
+        // On the street it is nearest to: metres from its middle, from the junction's edge and middle, and along it. Then the same for the street lamps.
+        bool upright = a < b; float cross_ = upright ? dx : dz, x = abs(cross_), off = upright ? b : a, mid_ = upright ? dz : dx, run = upright ? P.y : P.x, z = P.y;
+        float first = upright ? over_[hl] : down[vl], full = (upright ? over_[min(hl + 1, ${STREETS - 1})] : down[min(vl + 1, ${STREETS - 1})]) - first, count = max(1., floor(full / ${MAP.lamps}.)), gap_ = full / count, t = (upright ? vW.z : vW.x) - first;
+        vec4 broad = texture2D(noise, P / 24.), mid = texture2D(noise, P / 6.), fine = texture2D(noise, P / 1.5);
+        float wet = smoothstep(.5, .66, broad.r + (mid.r - .5) * .25) * (1. - walk) + smoothstep(-.7, -.1, kerb) * (1. - walk) * .35, worn = smoothstep(.2, .5, mid.g), patch_ = smoothstep(.62, .64, texture2D(noise, P / 72.).g) * .012;
         vec3 tar = vec3(.062, .062, .064) + (fine.b - .5) * .035 + (mid.g - .5) * .016 - patch_; tar *= mix(1., .55, wet) * (1. - .25 * smoothstep(-.6, 0., kerb)); tar *= 1. - fine.a * .3 * near;
-        // Paint: a broken line down the middle and between lanes, double yellow lines by the kerb, zebra crossings and stop lines at each side street.
-        float open_ = smoothstep(5.4, 5.6, off), paint = line(x, .06) * step(.4, fract(z / 6.)) * open_ + line(x - 3.5, .05) * step(.66, fract(z / 9.)) * open_; paint += box2(vec2(vW.x, off - 2.8), vec2(6.5, 1.35)) * smoothstep(-.06, .06, sin(vW.x * 5.236)) * step(kerb, 0.); paint += line(off - 5., .13) * step(x, 6.6) * step(0., vW.x * mid_ * -1.);
-        paint += line(mid_, .06) * step(.5, fract(vW.x / 6.)) * step(12., x); float yellow = (line(kerb + .42, .045) + line(kerb + .62, .045)) * step(3., off) * near;
+        // Paint: a broken line down the middle and between lanes, double yellow lines by the kerb, zebra crossings and stop lines at each junction.
+        float open_ = smoothstep(5.4, 5.6, off), paint = line(x, .06) * step(.4, fract(run / 6.)) * open_ + line(x - 3.5, .05) * step(.66, fract(run / 9.)) * open_; paint += box2(vec2(cross_, off - 2.8), vec2(6.5, 1.35)) * smoothstep(-.06, .06, sin(cross_ * 5.236)) * step(kerb, 0.); paint += line(off - 5., .13) * step(x, 6.6) * step(0., cross_ * mid_ * (upright ? -1. : 1.)); paint *= step(0., off);
+        float yellow = (line(kerb + .42, .045) + line(kerb + .62, .045)) * step(3., off) * near;
         tar = mix(tar, vec3(.62, .61, .57), clamp(paint, 0., 1.) * (.4 + .5 * worn)); tar = mix(tar, vec3(.62, .42, .05), clamp(yellow, 0., 1.) * (.35 + .5 * worn));
         // Paving, laid in staggered rows, with a pale kerbstone.
-        vec2 slab = vec2(vW.x / .9 + .5 * mod(floor(z / .6), 2.), z / .6), gap = abs(fract(slab) - .5), f = fwidth(slab); float joint = max(smoothstep(.5 - f.x * 1.2 - .015, .5, gap.x), smoothstep(.5 - f.y * 1.2 - .02, .5, gap.y)) * (1. - smoothstep(.15, .5, max(f.x, f.y)));
-        vec3 stone = vec3(.25, .235, .21) * (.82 + .3 * dice(floor(slab)) * near + .15 * (1. - near)) * (.8 + .4 * mid.g); stone *= 1. - joint * .45; stone = mix(stone, vec3(.4, .385, .35) * (.8 + .3 * fine.g), smoothstep(.27, .25, kerb));
-        stone *= .72 + .28 * smoothstep(12.6, 10.6, x);
-        diffuseColor.rgb = mix(tar, stone, walk); diffuseColor.a = smoothstep(${FAR}, ${FAR} - 45., -vW.z);`)
+        vec2 slab = vec2(P.x / .9 + .5 * mod(floor(z / .6), 2.), z / .6), gap = abs(fract(slab) - .5), f = fwidth(slab); float joint = max(smoothstep(.5 - f.x * 1.2 - .015, .5, gap.x), smoothstep(.5 - f.y * 1.2 - .02, .5, gap.y)) * (1. - smoothstep(.15, .5, max(f.x, f.y)));
+        vec3 stone = vec3(.25, .235, .21) * (.82 + .3 * dice(mod(floor(slab), vec2(800., 1200.))) * near + .15 * (1. - near)) * (.8 + .4 * mid.g); stone *= 1. - joint * .45; stone = mix(stone, vec3(.4, .385, .35) * (.8 + .3 * fine.g), smoothstep(.27, .25, kerb));
+        stone *= .72 + .28 * smoothstep(5.6, 3.6, min(a1, b1));
+        diffuseColor.rgb = mix(tar, stone, walk); diffuseColor.a = smoothstep(reach, reach * .82, length(vW.xz));`)
       .replace('float line(', 'float box2(vec2 p, vec2 b) { vec2 w = fwidth(p), q = smoothstep(b + w, b - w, abs(p)); return q.x * q.y; }\nfloat line(')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.78 + fine.g * .15, .06 + mid.g * .06, wet), .82, walk);')
-      .replace('#include <normal_fragment_maps>', `vec2 tilt = (vec2(mid.g, texture2D(noise, vec2(vW.x, z) / 6. + .013).g) - mid.g) * (1. - wet) * .4 * near; normal = normalize(normal + (viewMatrix * vec4(tilt.y, 0., -tilt.y * .7, 0.)).xyz);`)
-      .replace('#include <emissivemap_fragment>', `float along = (abs(fract((vW.z - lamps) / ${CFG.lamps}. + .5) - .5) * ${CFG.lamps}.) / 5., over = (x - 5.6) / 3.8; totalEmissiveRadiance = diffuseColor.rgb * vec3(1., .74, .42) * exp(-along * along - over * over) * .5 * step(0., off);
-        vec2 ahead = vec2(vW.x - me.x, -vW.z - 2.); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .95, .85) * exp(-pow(ahead.x / (1.1 + ahead.y * .16), 2.)) * smoothstep(0., 3., ahead.y) * exp(-ahead.y * .07) * .8 / (1. + me.y);
+      .replace('#include <normal_fragment_maps>', `vec2 tilt = (vec2(mid.g, texture2D(noise, P / 6. + .013).g) - mid.g) * (1. - wet) * .4 * near; normal = normalize(normal + (viewMatrix * vec4(tilt.y, 0., -tilt.y * .7, 0.)).xyz);`)
+      .replace('#include <emissivemap_fragment>', `float along = (t - clamp(floor(t / gap_ + .5), 1., max(1., count - 1.)) * gap_) / 5., over = (x - 5.6) / 3.8; totalEmissiveRadiance = diffuseColor.rgb * vec3(1., .74, .42) * exp(-along * along - over * over) * .5 * step(0., off);
+        vec2 own = vec2(dot(vW.xz, vec2(head.x, -head.y)), dot(vW.xz, vec2(-head.y, -head.x))), ahead = own - vec2(0., 2.); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .95, .85) * exp(-pow(ahead.x / (1.1 + max(0., ahead.y) * .16), 2.)) * smoothstep(0., 3., ahead.y) * exp(-max(0., ahead.y) * .07) * .8 / (1. + me.y);
         totalEmissiveRadiance += diffuseColor.rgb * indoors(vec3(vW.x, 0., vW.z)) * .5;
-        vec2 under = vec2(vW.x - me.x, vW.z - 2.6); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .5, .2) * 4. * heat * exp(-(under.x * under.x * .5 + under.y * under.y * .16));`)
+        vec2 under = vec2(own.x, own.y + 2.6); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .5, .2) * 4. * heat * exp(-(under.x * under.x * .5 + under.y * under.y * .16));`)
       .replace('#include <aomap_fragment>', `float facing = max(0., dot(normal, normalize(vViewPosition))), shine = (.03 + .9 * pow(1. - facing, 4.)) * mix(.12, 1., wet) * mirrored * (1. - walk * .9); vec2 q = gl_FragCoord.xy / screen; q += tilt * .1 + (fine.gb - .5) * .006 * (1.2 - wet);
         // Damp asphalt smears reflections up and down, more so where it is rough.
         vec4 seen = vec4(0.); float smear = mix(.05, .01, wet); for (float i = 0.; i < 5.; i++) seen += texture2D(mirror, q + vec2(0., (i - 2. + speck(gl_FragCoord.xy)) * smear * .5), mix(2.6, .6, wet)); seen /= 5.;
         reflectedLight.indirectDiffuse *= .62; reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1. - seen.a * mirrored * .9) * mix(.35, 1., wet) + min(seen.rgb, vec3(4.)) * shine;`)
-      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, vW.z); \n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = fog(outgoingLight, length(vW.xz)); \n#include <opaque_fragment>');
   };
   return m;
 }
@@ -331,18 +339,18 @@ export class Flames {
     const g = new THREE.InstancedBufferGeometry(), square = new THREE.PlaneGeometry(1, 1); g.index = square.index; g.setAttribute('position', square.attributes.position); g.setAttribute('uv', square.attributes.uv);
     g.setAttribute('at', this.at = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4)); g.setAttribute('info', this.info = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4));
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...s },
-      vertexShader: `${PLACE} attribute vec4 at, info; varying vec2 vUv; varying vec4 vInfo; varying float vZ; void main() { vUv = uv; vInfo = info; vZ = at.z; float a = info.y * 6.3 + info.x * (info.y - .5) * 2., c = cos(a), s = sin(a); vec4 p = viewMatrix * vec4(place(at.xyz), 1.); p.xy += mat2(c, s, -s, c) * position.xy * at.w; gl_Position = projectionMatrix * p; }`,
+      vertexShader: `${PLACE} attribute vec4 at, info; varying vec2 vUv; varying vec4 vInfo; varying float vZ; void main() { vUv = uv; vInfo = info; float a = info.y * 6.3 + info.x * (info.y - .5) * 2., c = cos(a), s = sin(a); vec4 p = viewMatrix * vec4(place((modelMatrix * vec4(at.xyz, 1.)).xyz), 1.); vZ = -p.z; p.xy += mat2(c, s, -s, c) * position.xy * at.w; gl_Position = projectionMatrix * p; }`,
       fragmentShader: `uniform sampler2D noise; uniform vec3 haze; varying vec2 vUv; varying vec4 vInfo; varying float vZ; void main() { float age = vInfo.x, d = 1. - length(vUv - .5) * 2.; if (d <= 0.) discard;
         vec2 q = vUv * .55 + vInfo.y * 7.3; float n = texture2D(noise, q + vec2(0., age * .12)).r * .65 + texture2D(noise, q * 2.3 - age * .1).g * .45; float body = d * 1.25 + (n - .55) * 1.7 - age * .75, a = smoothstep(.02, .42, body) * min(1., (1. - age) * 3.);
         float hot = clamp(vInfo.z * (1.15 - age * 2.1) + (body - .35) * .9 * step(.01, vInfo.z), 0., 1.) * step(.01, vInfo.z);
         vec3 fire = (vec3(.75, .13, .02) * hot + vec3(1., .42, .08) * hot * hot * .9 + vec3(1., .75, .4) * pow(hot, 6.) * 1.3) * a * (.12 + n * .75), smoke = (haze * .55 + vec3(.03) + vec3(.5, .16, .05) * hot) * (.55 + n * .8 + (vUv.y - .5) * .4);
-        float solid_ = a * vInfo.w * smoothstep(3., -3., vZ); gl_FragColor = vec4(smoke * solid_ + fire, solid_ * (1. - hot * .15)); }` });
+        float solid_ = a * vInfo.w * smoothstep(2.5, 8., vZ); gl_FragColor = vec4(smoke * solid_ + fire, solid_ * (1. - hot * .15)); }` });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; parent.add(this.mesh);
   }
   add(p: Partial<Flame> & { x: number; y: number; z: number }) { if (this.list.length < this.most) this.list.push({ vx: 0, vy: 0, vz: 0, size: 1, grow: 2, life: 1, age: 0, seed: Math.random(), heat: 1, thick: .7, ...p }); }
-  step(dt: number, go: number) {
+  step(dt: number) {
     const { list } = this; let n = 0;
-    for (let i = list.length - 1; i >= 0; i--) { const p = list[i]; p.age += dt; if (p.age >= p.life || p.z > 6) { list[i] = list[list.length - 1]; list.pop(); continue; } const k = Math.exp(-2.2 * dt); p.vx *= k; p.vy = p.vy * k + 1.6 * dt; p.vz *= k; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt + go; p.size += p.grow * dt; }
+    for (let i = list.length - 1; i >= 0; i--) { const p = list[i]; p.age += dt; if (p.age >= p.life) { list[i] = list[list.length - 1]; list.pop(); continue; } const k = Math.exp(-2.2 * dt); p.vx *= k; p.vy = p.vy * k + 1.6 * dt; p.vz *= k; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.size += p.grow * dt; }
     for (const p of list) { this.at.array.set([p.x, p.y, p.z, p.size], n * 4); this.info.array.set([p.age / p.life, p.seed, p.heat, p.thick], n++ * 4); }
     for (const a of [this.at, this.info]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
     this.mesh.geometry.instanceCount = n; this.mesh.visible = n > 0;

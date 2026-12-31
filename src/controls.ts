@@ -22,10 +22,10 @@ export const CONTROLS: Record<Game, { hands: Rows; mouse?: Rows; touch?: Rows; k
     keys: [['1 to 7', 'Choose a tool'], ['Ctrl or Cmd, Z', 'Undo'], ['D', 'Speed figures']],
   },
   wrecklight: {
-    hands: [['Hold up both hands', 'Take the wheel'], ['Tilt them', 'Steer'], ['Push forward', 'Boost'], ['Raise or lower', 'Climb, in the ship'], ['Aim at lit glass', 'Drive through a shop']],
-    mouse: [['Hold and point', 'Steer'], ['Aim at lit glass', 'Drive through a shop']],
-    touch: [['Slide a finger', 'Steer'], ['Hold Boost', 'Go faster'], ['Slide up or down', 'Climb, in the ship'], ['Aim at lit glass', 'Drive through a shop']],
-    keys: [['Left, right', 'Steer (or A, D)'], ['Up, down', 'Climb, in the ship'], ['Space', 'Boost'], ['C', 'Car or ship'], ['P', 'Pause'], ['I', 'Speed figures']],
+    hands: [['Hold up both fists', 'Drive'], ['Tilt them', 'Turn'], ['Open both hands', 'Stop'], ['Open one hand', 'Reverse'], ['Push forward', 'Boost'], ['Raise or lower', 'Climb, in the ship']],
+    mouse: [['Hold and point', 'Drive that way'], ['Point below the car', 'Reverse'], ['Let go', 'Stop'], ['Aim at lit glass', 'Drive through a shop']],
+    touch: [['Hold a finger down', 'Drive'], ['Slide it', 'Turn'], ['Lift it', 'Stop'], ['Hold Reverse', 'Go back'], ['Hold Boost', 'Go faster'], ['Slide up or down', 'Climb, in the ship']],
+    keys: [['Up', 'Drive (or W)'], ['Down', 'Brake, then reverse (or S)'], ['Left, right', 'Turn (or A, D)'], ['Space', 'Boost'], ['E, Q', 'Climb and sink, in the ship'], ['C', 'Car or ship'], ['P', 'Pause'], ['I', 'Speed figures']],
   },
   galehook: {
     hands: [['Pinch or grab', 'Throw a line'], ['Keep holding', 'Swing on it'], ['Open your hand', 'Let go and fly'], ['Hold a glowing bolt', 'Work it loose'], ['Open on gold', 'Pull it out']],

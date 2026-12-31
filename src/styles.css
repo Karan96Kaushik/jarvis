@@ -278,8 +278,14 @@ html, body { overscroll-behavior: none; } .stage { -webkit-user-select: none; -w
 .race-wheel { position: absolute; z-index: 6; left: 0; top: 0; width: 100px; height: 100px; margin: -50px 0 0 -50px; pointer-events: none; fill: none; stroke: var(--red); opacity: .3; }
 .race-boost { display: none; } .wrecklight .debug { top: 84px; } .wrecklight .race-combo { font-size: min(72px, 13vw); text-shadow: 0 0 24px #0c0806, 0 0 4px #0c0806; } .wrecklight .race-hint { text-shadow: 0 0 10px #0c0806, 0 0 3px #0c0806; }
 @media (pointer: coarse) { .stage.mouse .race-boost { display: grid; place-content: center; position: absolute; z-index: 8; right: max(22px, env(safe-area-inset-right)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 88px); width: 92px; height: 92px; border-radius: 50%; border: 3px solid var(--red); background: var(--slab); font: 700 25px var(--display); touch-action: none; } .stage.mouse .race-boost:active { background: var(--red); color: #02060c; } }
+.race-gear { display: block; margin-top: 14px; font: 700 30px/1 var(--display); color: var(--red); } .race-gear[data-gear='stop'] { color: #ff6a4d; } .race-gear[data-gear='reverse'] { color: var(--bone); }
+.race-wheel[data-gear='stop'] { stroke: #ff6a4d; opacity: .6; } .race-wheel[data-gear='reverse'] { stroke: var(--bone); stroke-dasharray: 10 7; opacity: .6; }
+.stage > .race-map { position: absolute; z-index: 7; inset: calc(max(16px, env(safe-area-inset-top)) + 58px) auto auto max(20px, env(safe-area-inset-left)); width: 168px; height: 168px; pointer-events: none; opacity: .9; } .wrecklight:has(.race-map) .debug { top: 250px; }
+@media (max-width: 720px), (max-height: 500px) { .stage > .race-map { width: 112px; height: 112px; } .race-gear { font-size: 22px; margin-top: 8px; } .wrecklight:has(.race-map) .debug { top: 200px; } }
+@media (pointer: coarse) { .stage.mouse .race-back { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 192px); width: 80px; height: 80px; font-size: 20px; border-color: var(--bone); } }
 @media (max-width: 720px), (max-height: 500px) { .race-speed { font-size: 72px; } .race-count { font-size: 40px; } .race-count small, .race-speed small { font-size: 18px; } .race-combo { font-size: 58px; } .race-hint { font-size: 20px; bottom: 250px; max-width: 86vw; width: max-content; } }
 @media (max-height: 500px) { .race-hint { bottom: 24px; max-width: 46vw; } }
+@media (max-width: 720px) and (min-height: 501px) { .wrecklight .race-hint { bottom: 312px; } }
 
 /* heavyhand (Attack on Titan): crimson & brass gold over dark Wall charcoal, Titan hardening crystals for stamina */
 .stage.heavyhand, .door.heavyhand { --red: #e0533c; --line: #e0533c55; --slab: #1a1614e6; --dim: #d4c8ba; --acid: #f5c857; }

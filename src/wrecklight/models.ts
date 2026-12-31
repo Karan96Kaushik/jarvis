@@ -97,9 +97,7 @@ export const frame = () => join([...both((d) => [part(bar(.09, 4.4, .13), IRON, 
 export const pane = () => new THREE.PlaneGeometry(2.6, 4).translate(0, .1, 0);
 /** One metre each way, standing on the ground: a building, a floor, a garden, or a block of plain stone. */
 export const block = () => new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0);
-/** A pitched roof, one metre each way. The ridge runs along the street. */
-export function gable() { return part(new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-.5, 0), new THREE.Vector2(.5, 0), new THREE.Vector2(0, 1)]), { depth: 1, bevelEnabled: false }).translate(0, 0, -.5), { colour: '#4a4744', rough: .85 }); }
-/** The market hall over the street: iron arches 26 m wide and 34 m long. The glass between them is separate. */
+/** The market hall: iron arches 26 m wide and 34 m long. The glass between them is separate. */
 export function hall() {
   const w = 12.7, rise = 6, base = 4.5, bow = (r: number, t: number) => new THREE.TorusGeometry(r, t, 5, 28, Math.PI).scale(1, rise / w, 1), at = (a: number) => [Math.cos(a) * w, Math.sin(a) * rise + base] as const, green: Finish = { colour: '#24463c', rough: .45, metal: .4 }, brick: Finish = { colour: '#8a4f3c', rough: .9 };
   return join([
