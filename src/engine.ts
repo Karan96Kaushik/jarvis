@@ -46,7 +46,7 @@ export class Engine {
     const attempt = ++this.attempt;
     try {
       const next = kind === 'mouse' ? null : kind === 'demo' ? demoSource()
-        : await cameraSource(this.stage.video, game === 'jarvis' ? ['hands', 'face'] : game === 'heavyhand' ? ['hands', 'people'] : ['hands'], (message) => { if (attempt === this.attempt) set({ message }); });
+        : await cameraSource(this.stage.video, game === 'jarvis' ? ['hands', 'face'] : game === 'heavyhand' ? ['hands', 'people'] : game === 'wrecklight' ? ['driving'] : ['hands'], (message) => { if (attempt === this.attempt) set({ message }); });
       if (attempt !== this.attempt) { next?.stop(); return; }
       this.source?.stop();
       this.source = next;

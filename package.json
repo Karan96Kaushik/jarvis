@@ -10,7 +10,7 @@
     "prebuild": "npm run wasm",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check": "node scripts/check-elements.mjs && node scripts/check-city.mjs && node scripts/check-race.mjs && node scripts/check-kit.mjs && node scripts/check-pilot.mjs && node scripts/check-fight.mjs && node scripts/check-gale.mjs"
+    "check": "node scripts/check-elements.mjs && node scripts/check-city.mjs && node scripts/check-race.mjs && node scripts/check-kit.mjs && node scripts/check-fists.mjs && node scripts/check-pilot.mjs && node scripts/check-fight.mjs && node scripts/check-gale.mjs"
   },
   "dependencies": {
     "@fontsource-variable/martian-mono": "^6.0.2",

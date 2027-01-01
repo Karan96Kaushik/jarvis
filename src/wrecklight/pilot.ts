@@ -9,7 +9,10 @@ const CFG = {
   dead: .06,         // tilt, as a share of full lock, that still counts as straight
   curve: 1.3,        // above 1, small tilts steer gently and large ones still steer fully
   level: .12,        // radians: the most a naturally crooked hold is corrected by
-  gap: 320,          // ms a hand can vanish from view before the steering changes
+  gap: 700,          // ms both hands can vanish from view before the car stops
+  alone: 4000,       // ms the wheel can be held by one hand after the other vanishes, before that counts as driving with one hand
+  across: 1200,      // ms over which the steering then moves across to that
+  straight: .82, curled: .7, // how straight a finger is when it counts as held out, and when it no longer does
   push: 1.2,         // how much bigger the hands get, moving towards the camera, before that means boost
   ease: 1.09,        // and how far they must come back before it stops
   settle: 9,         // seconds over which "how big the hands usually are" is learnt
@@ -25,6 +28,9 @@ export type Wheel = { x: number; y: number; size: number; turn: number };
 export type Gear = 'drive' | 'stop' | 'reverse' | null;
 const WAY = { drive: 1, stop: 0, reverse: -1 };
 
+const two = (h: Hand) => h.fingers ? h.fingers[0] > CFG.straight && h.fingers[1] > CFG.straight && h.fingers[2] < CFG.straight && h.fingers[3] < CFG.straight : poseOf(h) === 'two';
+const closed = (h: Hand) => (h.fingers ? h.fingers[0] < CFG.curled : folded(h));
+
 /** Turns hands, fingers, keys and the mouse into steering. */
 export class Pilot implements Handler {
   readonly input: Input = { steer: 0, drive: 0, lift: 0, boost: false, hands: false };
@@ -34,7 +40,7 @@ export class Pilot implements Handler {
   /** The on-screen buttons. */
   pressed = false; back = false;
   private keys = new Set<string>(); private hand: Input | null = null; private closed = new Set<string>(); private open = new Set<number>();
-  private usual = 0; private pushed = false; private last = 0; private seen = 0; private crooked = 0; private driven = false;
+  private usual = 0; private pushed = false; private last = 0; private seen = 0; private lone = 0; private carried = 0; private was = new Map<number, boolean>(); private crooked = 0; private driven = false;
   private held = new Map<string, { from: Pt; at: Pt }>(); private lift = 0;
   private gear: Exclude<Gear, null> = 'stop'; private sign: Exclude<Gear, null> = 'stop'; private since = 0;
 
@@ -49,6 +55,7 @@ export class Pilot implements Handler {
 
   /** A flat hand shown to the camera. Once seen, it lasts until the hand clearly closes, so a wavering finger changes nothing. */
   private flat(h: Hand) {
+    if (h.fingers) { if (h.fingers.every((f) => f > CFG.straight)) this.open.add(h.id); else if (h.fingers.filter((f) => f > CFG.curled).length < 3) this.open.delete(h.id); return this.open.has(h.id); }
     const pose = poseOf(h); if (pose === 'palm') this.open.add(h.id);
     else if (this.open.has(h.id)) { const { pts } = h, up = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([tip, joint]) => dist(pts[tip], pts[0]) > dist(pts[joint], pts[0]) * 1.06).length; if (up < 3) this.open.delete(h.id); }
     return this.open.has(h.id);
@@ -57,30 +64,42 @@ export class Pilot implements Handler {
    * Hands on the wheel drive, both open palms stop, and one open palm beside a closed hand reverses, so the wheel can still be turned.
    * With a single hand, two raised fingers reverse. Each has to last a moment, because hands rarely open or close at exactly the same time.
    */
-  private sense(hands: Hand[], now: number) {
-    const flat = hands.filter((h) => this.flat(h)).length, sign = flat === hands.length ? 'stop' : flat || (hands.length === 1 && poseOf(hands[0]) === 'two') ? 'reverse' : 'drive';
+  private sense(hands: Hand[], now: number, alone: boolean) {
+    const flat = hands.filter((h) => this.flat(h)).length; let sign: typeof this.sign = flat === hands.length ? 'stop' : flat || (hands.length === 1 && !alone && two(hands[0])) ? 'reverse' : 'drive';
+    // With the other hand out of sight, a car in reverse stays there until the hand in sight opens or closes.
+    if (alone) { if (this.gear === 'reverse' && this.was.get(hands[0].id) === !!flat) sign = 'reverse'; } else for (const h of hands) this.was.set(h.id, this.open.has(h.id));
     if (sign !== this.sign) { this.sign = sign; this.since = now; }
     if (now - this.since >= (sign === 'stop' ? CFG.halt : sign === 'reverse' ? CFG.back : CFG.go)) this.gear = sign;
   }
 
   hands(hands: Hand[], now: number) {
-    this.closed = new Set(hands.filter(folded).map((h) => `hand${h.id}`));
+    this.closed = new Set(hands.filter(closed).map((h) => `hand${h.id}`));
     const dt = clamp(now - this.last, 1, 200); this.last = now;
     const { hand, wheel } = this;
-    // A hand often drops out of view for a frame or two. Keep the last steering instead of twitching.
-    if (hands.length < 2 && wheel && hand && now - this.seen < CFG.gap) { if (!hands.length) { hand.steer *= Math.exp(-dt / 400); wheel.turn *= Math.exp(-dt / 400); } return; }
-    if (!hands.length) { this.hand = this.wheel = null; this.pushed = false; this.gear = this.sign = 'stop'; this.open.clear(); return; }
-    this.sense(hands, now);
+    // Hands drop out of view now and then. Keep the last steering instead of twitching, and straighten up slowly.
+    if (!hands.length && hand && now - this.seen < CFG.gap) { hand.steer *= Math.exp(-dt / 500); if (wheel) wheel.turn *= Math.exp(-dt / 500); return; }
+    if (!hands.length) { this.hand = this.wheel = null; this.pushed = false; this.gear = this.sign = 'stop'; this.open.clear(); this.was.clear(); this.carried = 0; return; }
+    this.seen = now;
     const palm = (h: Hand): Pt => ({ x: (h.pts[0].x + h.pts[9].x) / 2, y: (h.pts[0].y + h.pts[9].y) / 2 }), size = hands.reduce((s, h) => s + dist(h.pts[0], h.pts[9]), 0) / hands.length;
+    // One hand on a wheel that was held by two: the wheel stays where it is and turns with that hand, until the hand comes to the middle or time is up.
+    const only = wheel && hands.length === 1 ? palm(hands[0]) : null; if (hands.length > 1) this.lone = now;
+    const alone = !!wheel && !!only && now - this.lone < CFG.alone && Math.abs(only.x - wheel.x) > wheel.size * .2;
+    this.sense(hands, now, alone);
     let steer: number, y: number;
     if (hands.length > 1) {
       const [a, b] = hands.map(palm).sort((p, q) => p.x - q.x), turn = Math.atan2(b.y - a.y, Math.max(b.x - a.x, 1));
-      this.seen = now;
       // Nobody holds their hands perfectly level, so a small steady tilt is slowly taken as straight ahead.
       if (Math.abs(turn) < CFG.level * 1.5) this.crooked = clamp(this.crooked + (turn - this.crooked) * (1 - Math.exp(-dt / 6000)), -CFG.level, CFG.level);
       steer = (turn - this.crooked) / CFG.lock; y = (a.y + b.y) / 2;
-      this.wheel = { x: (a.x + b.x) / 2, y, size: Math.max(dist(a, b), 90), turn };
-    } else { const p = palm(hands[0]); steer = (p.x / innerWidth - .5) * 2.6; y = p.y; this.wheel = null; }   // one hand steers by where it is
+      this.wheel = { x: (a.x + b.x) / 2, y, size: Math.max(dist(a, b), 90), turn }; this.carried = 0;
+    } else if (alone && wheel && only) {
+      const right = only.x > wheel.x ? 1 : -1, turn = Math.atan2((only.y - wheel.y) * right, Math.abs(only.x - wheel.x));
+      wheel.turn = turn; steer = (turn - this.crooked) / CFG.lock; y = wheel.y;
+    } else {
+      const p = palm(hands[0]); steer = (p.x / innerWidth - .5) * 2.6; y = p.y;
+      // Coming off a wheel held by two, start from the steering it had, so the car never swerves.
+      if (this.wheel) { this.carried = (this.hand?.steer ?? 0) - clamp(steer, -1, 1); this.wheel = null; } this.carried *= Math.exp(-dt / CFG.across); steer = clamp(steer, -1, 1) + this.carried;
+    }   // one hand steers by where it is
     steer = shape(clamp(steer, -1, 1), CFG.dead, CFG.curve);
     if (!this.usual) this.usual = size;
     this.pushed = size > this.usual * (this.pushed ? CFG.ease : CFG.push);

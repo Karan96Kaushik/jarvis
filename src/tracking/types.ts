@@ -14,7 +14,7 @@ export type RawFace = {
 };
 /** Hands and face arrive separately. `t` is when the picture was taken, so later stages can make up for the delay. */
 export type RawFrame = {
-  hands?: { t: number; list: Pt[][] };
+  hands?: { t: number; list: Pt[][]; fingers?: number[][] };
   face?: { t: number; data: RawFace | null };
 };
 
@@ -33,7 +33,8 @@ export interface Source {
 export type Features = { x: number[]; y: number[] };
 
 /** Processed data uses screen pixels, mirrored and smoothed. */
-export type Hand = { id: 0 | 1; pts: Pt[]; cursor: Pt; closeness: number; pinched: boolean; size: number };
+/** `fingers` is how straight each finger is, from index to little (about .3 curled, .95 straight). Only the driving detection measures it. */
+export type Hand = { id: 0 | 1; pts: Pt[]; cursor: Pt; closeness: number; pinched: boolean; size: number; fingers?: number[] };
 export type Eye = { c: Pt; iris: Pt; r: number; width: number; open: number };
 export type Face = {
   pts: Pt[]; mesh: Link[]; contour: Link[]; eyes: Eye[]; gaze: Pt; features: Features;

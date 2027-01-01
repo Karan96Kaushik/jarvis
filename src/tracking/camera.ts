@@ -4,9 +4,9 @@ import type { FromWorker, Kind, ToWorker } from './worker';
 
 /**
  * Picture width sent to each model. Hands lose nothing at 640. The iris model needs a face about 256 px wide,
- * so the face gets a larger picture.
+ * so the face gets a larger picture. So does driving, which looks at parts of the picture up close.
  */
-const WIDTH: Record<Kind, number> = { hands: 640, face: 960, people: 256 };
+const WIDTH: Record<Kind, number> = { hands: 640, driving: 960, face: 960, people: 256 };
 /** Shortest gap between face passes, ms. Leaves processor time for the hands. */
 const FACE_GAP = 60, PEOPLE_GAP = 45;
 
@@ -38,7 +38,7 @@ export async function cameraSource(video: HTMLVideoElement, kinds: Kind[], say: 
   /** The game goes on without the people mask if it fails. */
   const drop = () => { trackers.people?.worker.terminate(); delete trackers.people; people.mask = null; };
   const open = (kind: Kind) => new Promise<void>((resolve, reject) => {
-    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    const worker = kind === 'driving' ? new Worker(new URL('./driving.worker.ts', import.meta.url), { type: 'module' }) : new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     const tracker: Tracker = (trackers[kind] = { worker, busy: true, last: -Infinity });
     worker.onerror = (e) => reject(new Error(e.message || `The ${kind} tracker could not start`));
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
@@ -47,7 +47,7 @@ export async function cameraSource(video: HTMLVideoElement, kinds: Kind[], say: 
       if ('error' in data) { if (kind === 'people') { reject(new Error(data.error)); drop(); return; } failure = new Error(data.error); reject(failure); return; }
       if ('people' in data) { people.mask = { w: data.w, h: data.h, data: data.people, n: (people.mask?.n ?? 0) + 1 }; return; }
       light = data.light;
-      if ('hands' in data) pending.hands = { t: data.t, list: data.hands };
+      if ('hands' in data) pending.hands = { t: data.t, list: data.hands, fingers: data.fingers };
       else pending.face = { t: data.t, data: data.face && { ...data.face, mesh, contour } };
       hasPending = true;
     };
@@ -57,7 +57,9 @@ export async function cameraSource(video: HTMLVideoElement, kinds: Kind[], say: 
   try {
     say('Loading tracking models. The first start can take 20 seconds');
     if (kinds.includes('people')) open('people').catch((e) => { console.warn('No people mask:', e); drop(); });   // not waited for
-    await Promise.all(kinds.filter((k) => k !== 'people').map(open));
+    await Promise.all(kinds.filter((k) => k !== 'people').map((k) => k !== 'driving' ? open(k)
+      // The general hand detection stands in if this one cannot start.
+      : open(k).catch((e) => { console.warn('No driving detection:', e); trackers.driving?.worker.terminate(); delete trackers.driving; failure = null; return open('hands'); })));
     video.srcObject = stream;
     await video.play();
     // Unplugged, or taken away by the browser or the system.
@@ -94,8 +96,9 @@ export async function cameraSource(video: HTMLVideoElement, kinds: Kind[], say: 
       if (fresh && video.readyState >= 2) {
         fresh = false;
         frames++;
-        const { hands, face, people: crowd } = trackers;
+        const { hands, driving, face, people: crowd } = trackers;
         if (hands && !hands.busy) void send('hands', hands, now);
+        if (driving && !driving.busy) void send('driving', driving, now);
         if (face && !face.busy && now - face.last >= FACE_GAP) void send('face', face, now);
         if (crowd && !crowd.busy && people.wanted && now - crowd.last >= PEOPLE_GAP) void send('people', crowd, now);
       }

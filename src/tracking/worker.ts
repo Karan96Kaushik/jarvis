@@ -2,12 +2,13 @@
 import { FaceLandmarker, FilesetResolver, HandLandmarker, ImageSegmenter, type FaceLandmarkerResult } from '@mediapipe/tasks-vision';
 import type { Link, Pt, RawEye, RawFace } from './types';
 
-export type Kind = 'hands' | 'face' | 'people';
+/** `driving` is a separate hand detection, for fists: see driving.worker.ts. */
+export type Kind = 'hands' | 'driving' | 'face' | 'people';
 export type ToWorker = { init: Kind } | { frame: ImageBitmap; t: number };
 export type FromWorker =
   | { ready: true; mesh: Link[]; contour: Link[] }
   | { error: string }
-  | { t: number; hands: Pt[][]; light: number }
+  | { t: number; hands: Pt[][]; fingers?: number[][]; light: number }
   | { t: number; face: RawFace | null; light: number }
   | { t: number; people: Uint8Array<ArrayBuffer>; w: number; h: number; light: number };
 

@@ -127,9 +127,12 @@ never look up. Those you hit are thrown and tumble. There is no blood.
 
 Taking your hands away also brings the car to a stop. In reverse, turning works as in a real car. The ship can turn on the spot.
 
-Small tilts steer gently and large ones fully. A slightly crooked hold is learnt as straight ahead, and losing sight of a hand for a moment
-does not disturb the steering. Each sign has to last a moment (about a tenth of a second to stop, a quarter to reverse), so opening one hand
-slightly before the other does not reverse the car.
+Small tilts steer gently and large ones fully. A slightly crooked hold is learnt as straight ahead. Each sign has to last a moment (about a
+tenth of a second to stop, a quarter to reverse), so opening one hand slightly before the other does not reverse the car.
+
+**Fists** are harder to recognise than open hands, so Wrecklight has its own hand detection. Each hand gets its own model and its own half of
+the picture, and a lost one is searched for up close and followed by its looks meanwhile. If one hand still goes missing, the other keeps
+turning the same wheel for four seconds, then steering eases over to one-hand driving. With both gone, the car stops after about a second.
 
 `P` pauses, and so does leaving the tab. The best run is kept on the menu. `C` switches between car and ship. `I` shows speed, picture quality and steering figures.
 
@@ -232,6 +235,8 @@ game plays on without it. The depth people stand at and how much they hide are `
 | --- | --- |
 | `src/tracking/camera.ts` | Webcam; sends frames to the workers |
 | `src/tracking/worker.ts` | MediaPipe models, one worker each: hands on the GPU, face on the CPU |
+| `src/tracking/driving.worker.ts` | Wrecklight's own hand detection, made for fists. Two hand models on the GPU |
+| `src/tracking/fists.ts` | Where that looks for each hand, and how it follows a lost one. Tuning values are at the top. `npm run check` tests it |
 | `src/tracking/demo.ts` | Scripted stand-in for a person |
 | `src/tracking/process.ts` | Smoothing, prediction, pinch detection. Tuning values are at the top |
 | `src/tracking/gaze.ts`, `src/calibration.ts` | Gaze model and its calibration |

@@ -29,7 +29,16 @@ i = show(p, 300, pair([0], TWO)); assert.equal(i.drive, 1); show(p, 200, pair(PA
 // Pushing forward boosts, but never while stopping or reversing.
 show(p, 3000, pair(FIST, FIST)); i = show(p, 200, pair(FIST, FIST, 0, 125)); assert.ok(i.boost); i = show(p, 400, pair(PALM, FIST, 0, 125)); assert.ok(!i.boost && i.drive === -1);
 // Losing a hand for a moment changes nothing. Losing both for longer leaves nobody driving.
-show(p, 400, pair(FIST, FIST, 90)); i = show(p, 200, () => [hand(0, 440, 270, FIST)]); assert.ok(i.steer > .5 && i.drive === 1); i = show(p, 600, () => []); assert.ok(!i.hands && p.wheel === null);
+show(p, 400, pair(FIST, FIST, 90)); i = show(p, 200, () => [hand(0, 440, 270, FIST)]); assert.ok(i.steer > .5 && i.drive === 1); i = show(p, 500, () => []); assert.ok(i.drive === 1, 'drives on through a short loss'); i = show(p, 400, () => []); assert.ok(!i.hands && p.wheel === null);
+// One fist lost for longer: the other keeps turning the same wheel, and the car never swerves. After four seconds it eases over to driving with one hand.
+show(p, 600, pair(FIST, FIST)); const right = (dy = 0) => () => [hand(1, 840, 360 + dy, FIST)]; i = show(p, 1500, right()); assert.ok(Math.abs(i.steer) < .05 && i.drive === 1 && p.wheel, `no swerve ${i.steer}`);
+i = show(p, 400, right(90)); assert.ok(i.steer > .6); i = show(p, 400, right(-90)); assert.ok(i.steer < -.6); i = show(p, 400, pair(FIST, FIST)); assert.ok(Math.abs(i.steer) < .05);
+show(p, 3900, right()); let was = p.input.steer, jump = 0; for (let a = 0; a < 200; a++) { show(p, 16, right()); jump = Math.max(jump, Math.abs(p.input.steer - was)); was = p.input.steer; } assert.ok(jump < .02 && p.wheel === null && was > .2, `jump ${jump}`); show(p, 900, () => []);
+// Losing one hand in reverse keeps it in reverse, whichever hand it was. Opening the one in sight stops, and closing it drives.
+show(p, 500, pair(PALM, FIST)); i = show(p, 1000, right()); assert.equal(i.drive, -1); i = show(p, 300, () => [hand(1, 840, 360, PALM)]); assert.equal(i.drive, 0); i = show(p, 300, right()); assert.equal(i.drive, 1); show(p, 900, () => []);
+// Measured finger straightness beats the flat picture: a fist pointed at the camera can look open in the picture, and must still drive.
+const told = (id, x, up, f) => ({ ...hand(id, x, 360, up), fingers: f }), curled = [.3, .25, .35, .45], held = [.9, .98, .95, .97];
+i = show(p, 400, () => [told(0, 440, PALM, curled), told(1, 840, PALM, curled)]); assert.equal(i.drive, 1); assert.ok(p.refuse('hand0')); i = show(p, 200, () => [told(0, 440, FIST, held), told(1, 840, FIST, held)]); assert.equal(i.drive, 0); show(p, 900, () => []);
 // A single hand: steers by its place, stops when open, and reverses on two fingers.
 const one = new Pilot(); i = show(one, 400, () => [hand(1, 1000, 360, FIST)]); assert.ok(i.drive === 1 && i.steer > .3); i = show(one, 200, () => [hand(1, 640, 360, PALM)]); assert.equal(i.drive, 0); i = show(one, 400, () => [hand(1, 300, 360, TWO)]); assert.ok(i.drive === -1 && i.steer < -.3);
 assert.ok(p.refuse('hand0') === false); show(p, 100, pair(FIST, FIST)); assert.ok(p.refuse('hand0') && p.refuse('hand1'), 'fists are not presses');

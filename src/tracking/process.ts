@@ -42,7 +42,7 @@ export class Processor {
     const k = Math.max(innerWidth / src.w, innerHeight / src.h);
     const ox = (innerWidth - src.w * k) / 2, oy = (innerHeight - src.h * k) / 2;
     const map = (p: Pt): Pt => ({ x: ox + (1 - p.x) * src.w * k, y: oy + p.y * src.h * k });
-    if (raw.hands) this.hands(raw.hands.list.slice(0, 2).map((h) => h.map(map)), raw.hands.t, now);
+    if (raw.hands) this.hands(raw.hands.list.slice(0, 2).map((h) => h.map(map)), raw.hands.t, now, raw.hands.fingers);
     if (raw.face) {
       const dt = this.lastFace ? clamp((raw.face.t - this.lastFace) / 1000, .001, .5) : .1;
       this.lastFace = raw.face.t;
@@ -69,7 +69,7 @@ export class Processor {
     return { hands, face: this.faceNow, centring: !!this.centring && !!this.faceNow };
   }
 
-  private hands(found: Pt[][], t: number, now: number) {
+  private hands(found: Pt[][], t: number, now: number, fingers?: number[][]) {
     // Keep each hand in the slot it was in last time; new hands go to the slot on their side.
     const cost = (h: Pt[], i: number) => {
       const s = this.slots[i];
@@ -105,7 +105,7 @@ export class Processor {
         id: i as 0 | 1, size,
         pts: raw.map((p, n) => s.filters[n].next(p, dt)), cursor: s.cursor.next(grip, dt),
         closeness: clamp(1 - (gap - CFG.pinchOn) / .7, 0, 1),
-        pinched: gap < (s.hand.pinched ? CFG.pinchOff : CFG.pinchOn),
+        pinched: gap < (s.hand.pinched ? CFG.pinchOff : CFG.pinchOn), fingers: fingers?.[found.indexOf(raw)],
       };
       s.seen = now; s.t = t; s.raw = raw; s.rawCursor = grip;
     });
